@@ -3,7 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setTestNow } from "@/lib/commerce/clock";
-import { addToCart, viewCart } from "@/lib/commerce/cart";
+import { viewCart } from "@/lib/commerce/cart";
 import { requireProfile } from "@/lib/commerce/profile";
 import { closeDb, getDb, schema } from "@/lib/db";
 import { openToolbox } from "@/lib/genie/tools";
@@ -54,13 +54,13 @@ async function conversation(profile: Parameters<typeof newUser>[0] = {}) {
   const toolbox = await openToolbox("http://localhost/mcp", token, (input, init) => handleMcp(new Request(input, init)));
   let history: GenieMessage[] = [];
   let state: ChatState = NEW_CHAT;
-  const say = async (text: string, steps: Step[] = []) => {
+  const say = async (text: string, steps: Step[] | "no model" = []) => {
     let saved = () => {};
     const done = new Promise<void>((resolve) => (saved = resolve));
     const stream = runTurn({
       text, history, state, toolbox,
       profile: await requireProfile(userId),
-      models: [{ id: "scripted", model: scripted(steps) }],
+      models: steps === "no model" ? [] : [{ id: "scripted", model: scripted(steps) }],
       onSave: async (messages, next) => {
         history = messages;
         state = next;
@@ -136,7 +136,7 @@ describe("a model that misbehaves", () => {
       { call: ["place_order", { confirmation_id: "cnf_x" }] },
       { text: "Ordered!" },
     ]);
-    expect(reply.tools).not.toContain("view_order");
+    expect(reply.text).toContain("Reply **yes**"); // the code still shows a preview and waits
     expect(await orders()).toEqual([]);
   });
 
@@ -173,9 +173,8 @@ it("asks one question when there is nothing to act on, without calling the model
   }
 });
 
-it("says so when no model is available", async () => {
-  const { userId, say } = await conversation();
-  await addToCart(userId, { dish_id: "D0001" });
-  const failing = await say("a dosa", []);
-  expect(failing.text).toBeTruthy();
+it("says so when no model is available, and orders nothing", async () => {
+  const { say, orders } = await conversation();
+  expect((await say("a dosa", "no model")).text).toContain("can't reach my language model");
+  expect(await orders()).toEqual([]);
 });

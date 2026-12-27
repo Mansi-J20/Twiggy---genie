@@ -8,7 +8,7 @@ import { openToolbox } from "@/lib/genie/tools";
 import { runTurn } from "@/lib/genie/turn";
 import { readJson, requireUser, route } from "@/lib/http/api";
 import { appUrl } from "@/lib/http/app-url";
-import { limitRate } from "@/lib/http/rate-limit";
+import { clientIp, limitRate } from "@/lib/http/rate-limit";
 
 export const maxDuration = 120;
 
@@ -18,6 +18,7 @@ const body = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(1000) }
 export const POST = route(async (request) => {
   const userId = await requireUser(request);
   await limitRate(`chat:${userId}`, 30);
+  await limitRate(`chat-ip:${clientIp(request)}`, 60); // eval tokens are free to create, model calls are not
   const { id, text } = await readJson(request, body);
   const { diet, allergens, city, budget } = await requireProfile(userId);
   const chat = await loadChat(userId, id);

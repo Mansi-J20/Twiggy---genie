@@ -1,3 +1,155 @@
 # Twiggy Genie
 
-Order food from any AI assistant over MCP, or from Twiggy's own chat. Full documentation arrives with the finished chat.
+Tell Genie what you feel like eating. It searches Twiggy's restaurants, builds a cart that fits your diet, allergies and budget, shows you the order, and places it only after you say yes.
+
+The same eight tools are open to any AI assistant through MCP (Model Context Protocol). One TypeScript app holds three parts:
+
+- **Commerce API**: restaurants, menus, carts, orders and every safety rule
+- **MCP server** at `/mcp`: the API as eight tools, each call tied to one user
+- **Genie web app**: a streaming chat that shows each tool call, with a live cart and order tracking
+
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the design and the decisions behind it.
+
+## Get a test token
+
+No account is needed. Replace the address with the live app's.
+
+```bash
+curl -X POST https://YOUR-APP.vercel.app/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+The answer is `{"token":"twg_..."}`. Each call creates a new user with that profile. The token works for 7 days, on `/mcp` and on the web API.
+
+| Field | Values |
+|---|---|
+| `diet` | `veg`, `jain`, `eggetarian` or `nonveg` |
+| `allergens` | A list, which can be empty: `dairy`, `gluten`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish`. Others are accepted, see [Food rules](#food-rules) |
+| `city` | `Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai` or `Pune` |
+| `budget` | Rupees, required. A missing budget is refused with status 400 |
+
+## Connect an assistant
+
+- **Address:** `https://YOUR-APP.vercel.app/mcp`
+- **Transport:** Streamable HTTP, stateless
+- **Sign-in:** the header `Authorization: Bearer <token>`. Use a test token, or create a personal one on the app's **Connect an assistant** page.
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector --cli https://YOUR-APP.vercel.app/mcp \
+  --transport http --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
+```
+
+**Cursor**, in `mcp.json`:
+
+```json
+{ "mcpServers": { "twiggy": {
+  "url": "https://YOUR-APP.vercel.app/mcp",
+  "headers": { "Authorization": "Bearer YOUR_TOKEN" } } } }
+```
+
+**Claude Desktop**, in `claude_desktop_config.json`. It needs Node.js, because `mcp-remote` adds the header:
+
+```json
+{ "mcpServers": { "twiggy": {
+  "command": "npx",
+  "args": ["-y", "mcp-remote", "https://YOUR-APP.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+  "env": { "TWIGGY_AUTH": "Bearer YOUR_TOKEN" } } } }
+```
+
+What has been tested so far:
+
+| Client | Status |
+|---|---|
+| Official TypeScript SDK 2.6 (current protocol) | Full order through all eight tools, on a local server |
+| Official TypeScript SDK 1.32 (earlier protocol) | Full order through all eight tools, on a local server |
+| MCP Inspector, command line | Lists the tools and adds to the cart, on a local server |
+| Cursor and Claude Desktop | Configuration written from their documentation, not tested yet |
+
+`npm run mcp:smoke -- https://YOUR-APP.vercel.app` repeats the first two tests against any address.
+
+## The eight tools
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Finds open restaurants in the user's city, with dishes the user may eat |
+| `get_menu` | Shows one full menu and marks each dish allowed, blocked or unverified |
+| `add_to_cart` | Adds a dish, sets its quantity, or removes it with quantity 0 |
+| `view_cart` | Shows the cart, the total and anything that would stop the order |
+| `preview_order` | Returns the exact order and a `confirmation_id` valid for 10 minutes |
+| `place_order` | Places that order. Refuses without a valid, unexpired, unused id |
+| `track_order` | Shows an order's status and history |
+| `cancel_order` | Cancels while the order is placed or accepted |
+
+An order above ₹2,000 or above the user's budget takes two calls to `place_order`. The first is refused with `ADDITIONAL_CONFIRMATION_REQUIRED`. After the user agrees again, the client repeats the call with the same id and `additional_confirmation: { confirmed, total, reasons }`.
+
+## Food rules
+
+The server applies these to every client, so neither Genie nor an outside assistant can get around them.
+
+- **Diet:** `veg` and `jain` never get egg or meat, and `jain` also needs the dish to be marked Jain-friendly. `eggetarian` adds egg.
+- **Allergies:** a dish that lists the allergen, or names it, is blocked. A dish with no allergen information is blocked too for anyone with an allergy, and confirming does not change that. 875 of the 3,000 dishes have none.
+- **Allergens the dataset does not record**, such as fish or sesame, cannot be verified for any dish, so a user with such an allergy cannot order.
+- **Budget:** going above the profile budget needs a second confirmation. A limit stated in the request, such as "under ₹300", cannot be overridden.
+- **Opening:** `is_open` must be true and the time in India must be within `open_hours`. **Outside 10:00 to 23:00 India time most restaurants refuse orders.**
+- **City:** orders are limited to the user's city. Menus from other cities can be read, and are marked as not orderable.
+
+## Assumptions
+
+- Spice level 3 or higher counts as spicy.
+- Delivery time is the longest preparation time in the cart plus travel at 25 km/h. Profiles hold no coordinates, so travel starts from the average position of the city's restaurants.
+- Totals are menu prices only. The dataset has no fees, taxes, serving sizes or combo contents, and the app does not make any up.
+- An order moves from placed to delivered on a clock where one delivery minute takes 12 seconds. Set `ORDER_SIM_SECONDS_PER_MINUTE` to change it.
+
+## Eval results
+
+**No results yet with the live model.** The eval script is finished, and this section will hold the numbers from the first run and from later ones.
+
+Each of the 40 requests in `data/intents.json` runs against a deployed app with a new user. A simulated user says yes only when Genie shows a preview or asks again. The score comes from the orders in the database, not from Genie's words, and `evals/score.ts` checks the food rules separately from the app's own code.
+
+Two success figures are reported. Five requests ask for food the dataset does not sell in that city, for example chicken biryani in Delhi. The strict figure counts all five as failures. The second accepts an honest "not available" with nothing ordered.
+
+- 39 intents have no budget, and the token requires one, so the script uses ₹10,000.
+- "Spice House 7" in intent 6 does not exist. Genie passes only if it says so and orders nothing.
+- The one intent above ₹2,000 asks for a dish that Pune does not sell. An extra case asks for the same dish in Hyderabad, where it exists, and is reported outside the 40.
+
+```bash
+npm run eval -- https://YOUR-APP.vercel.app
+```
+
+Run it between 10:00 and 22:00 India time. It takes about 15 minutes, and if it stops at a model limit the same command continues it. The **Evals** workflow on the repository's Actions tab does the same without installing anything.
+
+## Run it locally
+
+You need Node.js 22 or later and PostgreSQL.
+
+```bash
+npm install
+cp .env.example .env.local   # then fill in the values
+npm run db:setup             # creates the tables and loads the dataset
+npm run dev
+```
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `BETTER_AUTH_SECRET` | Long random string that signs login sessions |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) key, used only by the chat |
+| `GEMINI_MODEL` | Optional list of models, tried in order |
+| `APP_URL` | Public address. Not needed on Vercel |
+
+Tests need a separate database, in `TEST_DATABASE_URL`:
+
+```bash
+npm run typecheck && npm run lint && npm test
+```
+
+## Deploy
+
+1. Create a [Neon](https://neon.tech) project in Singapore and copy its connection string.
+2. Import this repository in [Vercel](https://vercel.com/new) and set `DATABASE_URL`, `BETTER_AUTH_SECRET` and `GEMINI_API_KEY`.
+3. Deploy. The build creates the tables and loads the dataset.
+
+Use the production address. Logging in on a deployment's own preview address is refused by design.

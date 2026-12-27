@@ -1,0 +1,32 @@
+name: Evals
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Address of the live app, such as https://twiggy-genie.vercel.app
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run eval -- "$APP"
+        env:
+          APP: ${{ inputs.url }}
+      - if: always()
+        run: cat "$(ls -t evals/results/*.md | head -1)" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results
