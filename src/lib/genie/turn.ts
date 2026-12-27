@@ -97,14 +97,14 @@ type Context = TurnInput & { metadata: TurnMetadata; writer: UIMessageStreamWrit
 
 async function respond(ctx: Context): Promise<void> {
   const { state, text, writer } = ctx;
-  const say = (message: string) => {
+  const say: Say = (message) => {
     const id = generateId();
     writer.write({ type: "text-start", id });
     writer.write({ type: "text-delta", id, delta: message });
     writer.write({ type: "text-end", id });
   };
   /** A tool call made by code, shown in the chat like any other. */
-  const callVisibly = async <T extends ToolName>(toolName: T, args: Record<string, unknown>): Promise<ToolResult<T>> => {
+  const callVisibly: CallVisibly = async (toolName, args) => {
     const toolCallId = generateId();
     ctx.metadata.toolCalls += 1;
     writer.write({ type: "tool-input-available", toolCallId, toolName, input: args, dynamic: true });
@@ -133,11 +133,24 @@ async function respond(ctx: Context): Promise<void> {
   if (question) return say(question);
 
   const run: AgentRun = { cartChanged: false };
+  if (CHECKOUT.test(text) && cart.data.items.length > 0) {
+    run.cartChanged = true; // no choice to make, so go straight to the preview below
+    return finish(ctx, run, callVisibly, say);
+  }
   const answered = await runAgent(ctx, cart.data, run);
   if (!answered) {
     return say("I can't reach my language model right now, so I couldn't work on that. Nothing was ordered. Please try again in a minute.");
   }
 
+  return finish(ctx, run, callVisibly, say);
+}
+
+const CHECKOUT = /^(?:please )?(?:check ?out|(?:preview|review|show)(?: me)?(?: my| the)? order)(?: please)?[.!]*$/i;
+
+type CallVisibly = <T extends ToolName>(name: T, args: Record<string, unknown>) => Promise<ToolResult<T>>;
+type Say = (message: string) => void;
+
+async function finish({ state }: Context, run: AgentRun, callVisibly: CallVisibly, say: Say): Promise<void> {
   // Every cart change ends with a preview, even when the model forgets.
   if (run.cartChanged && !run.preview && !run.previewRefused) {
     const result = await callVisibly("preview_order", limitArgs(state.restrictions));
@@ -160,8 +173,8 @@ const limitArgs = (r: Restrictions) => (r.maxTotal === undefined ? {} : { max_to
 async function confirm(
   { state }: Context,
   pending: NonNullable<ChatState["pending"]>,
-  callVisibly: <T extends ToolName>(name: T, args: Record<string, unknown>) => Promise<ToolResult<T>>,
-  say: (message: string) => void,
+  callVisibly: CallVisibly,
+  say: Say,
 ): Promise<void> {
   const extra = pending.stage === "second" ? { confirmed: true, total: pending.total, reasons: pending.reasons } : undefined;
   const result = await callVisibly("place_order", {

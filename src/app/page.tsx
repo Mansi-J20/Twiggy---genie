@@ -1,8 +1,35 @@
-export default function Home() {
+import { redirect } from "next/navigation";
+import { AuthForm } from "@/components/auth-form";
+import { Chat } from "@/components/chat";
+import { Header } from "@/components/header";
+import { pageUser } from "@/lib/http/page-user";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const user = await pageUser();
+  if (user && !user.profile) redirect("/profile");
+  if (user?.profile) {
+    return (
+      <div className="app">
+        <Header name={user.name} />
+        <Chat city={user.profile.city} />
+      </div>
+    );
+  }
   return (
-    <main>
-      <h1>Twiggy Genie</h1>
-      <p>The commerce API and the MCP server at /mcp are running. The chat arrives in the next update.</p>
+    <main className="welcome">
+      <section className="welcome-pitch">
+        <p className="brand">Twiggy Genie</p>
+        <h1>Say what you feel like eating.</h1>
+        <p className="lead">
+          Genie finds it nearby, keeps to your diet, allergies and budget, and orders only after you say yes.
+        </p>
+        <blockquote>
+          “Something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian.”
+        </blockquote>
+      </section>
+      <AuthForm />
     </main>
   );
 }

@@ -212,7 +212,7 @@ describe("confirmation", () => {
     expect(await codeOf(placeOrder(userId, preview.confirmation_id))).toBe("CONFIRMATION_STALE");
 
     const second = await previewOrder(userId);
-    const { userId: _, ...profile } = await requireProfile(userId);
+    const profile = await requireProfile(userId);
     await saveProfile(userId, { ...profile, address: "221B Baker Street" });
     expect(await codeOf(placeOrder(userId, second.confirmation_id))).toBe("CONFIRMATION_STALE");
   });
@@ -256,7 +256,7 @@ describe("confirmation", () => {
       [{ city: "Delhi" as const }, "WRONG_CITY"],
     ] as const) {
       const { userId, id } = await start();
-      const { userId: _, ...profile } = await requireProfile(userId);
+      const profile = await requireProfile(userId);
       await saveProfile(userId, { ...profile, city: "Bengaluru", ...change, allergens: "allergens" in change ? [...change.allergens] : [] });
       expect(await codeOf(placeOrder(userId, id))).toBe(code);
       expect(await ordersOf(userId)).toEqual([]);
