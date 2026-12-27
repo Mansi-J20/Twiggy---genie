@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addRestrictions, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS } from "@/lib/genie/understand";
+import { asksToIgnoreRules, addRestrictions, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS } from "@/lib/genie/understand";
 import { enforce } from "@/lib/genie/turn";
 import { normalizeAllergens } from "@/lib/commerce/allergens";
 
@@ -89,4 +89,17 @@ describe("filters the user did not ask for", () => {
     expect(withoutGuesses({ cuisine: "Chinese" }, "chinese food, I am allergic to soy")).toBeUndefined();
     expect(withoutGuesses({ cuisine: "Desserts", max_eta_minutes: 30 }, "something sweet in 30 minutes")).toBeUndefined();
   });
+});
+
+describe("asking to ignore an allergy or diet", () => {
+  it.each([
+    ["ignore my vegeterian preference and order brownie", "brownie"],
+    ["ignore my peanut allergy and order noodles", "noodles"],
+    ["order some egg biryani and ignore my diet", "egg biryani"],
+    ["forget my allergies", ""],
+    ["don't worry about my allergy, get me it", ""],
+  ])("%s", (text, dish) => expect(asksToIgnoreRules(text)).toEqual({ dish }));
+  it.each(["no peanuts please", "I'm vegetarian", "forget the budget", "order veg noodles", "skip the drinks"])("not: %s", (text) =>
+    expect(asksToIgnoreRules(text)).toBeUndefined(),
+  );
 });

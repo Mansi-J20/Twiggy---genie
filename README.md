@@ -144,6 +144,7 @@ Run it between 10:00 and 22:30 India time. It takes about 15 minutes, and if it 
 | Intent 6: Genie answered an English message in Hinglish. It did say the restaurant was not found | The prompt now ties the language to the user's latest message |
 | Intents 2 and 16: the model first searched a cuisine nobody asked for and found nothing. It recovered, but not reliably | Code repeats an empty search without filters the user never mentioned |
 | In live use, a "yes" to a list of dishes made Genie pick one itself | Code asks which one, and each option is a button |
+| In live use, Genie refused to ignore an allergy but stopped there, and once guessed at ingredients | It still refuses, and code lists real dishes that fit the profile in the same reply |
 | "Forget the budget" could not take back an earlier "under ₹300" | Only a clear withdrawal like this lifts a stated limit. A yes still does not |
 
 ## Run it locally

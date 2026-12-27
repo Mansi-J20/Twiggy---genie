@@ -17,7 +17,7 @@ import { buildInstructions, type GenieProfile, type Suggestion } from "./prompt"
 import { explanationOnly, Facts } from "./grounding";
 import { openOptions } from "./options";
 import type { Toolbox, ToolResult } from "./tools";
-import { addRestrictions, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
+import { addRestrictions, asksToIgnoreRules, cuisineOf, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
 
 type Preview = ToolOutput<"preview_order">;
 
@@ -134,6 +134,14 @@ async function respond(ctx: Context): Promise<void> {
   const cart = await callVisibly("view_cart", {});
   if (!cart.ok) return say(cart.error.message);
 
+  const ignoring = asksToIgnoreRules(text);
+  const { diet, allergens } = ctx.profile;
+  const rules = [
+    allergens.length > 0 ? `${allergens.join(", ").replaceAll("_", " ")} allergy` : "",
+    diet !== "nonveg" ? `${DIET_NAMES[diet] ?? diet} diet` : "",
+  ].filter(Boolean);
+  if (ignoring && rules.length > 0) return keepRules(ctx, rules, ignoring.dish, callVisibly, say);
+
   const question = clarifyingQuestion(text, {
     cartEmpty: cart.data.items.length === 0,
     hasSuggestions: state.suggestions.length > 0 || endsWithQuestion(ctx.history.at(-1)),
@@ -151,6 +159,24 @@ async function respond(ctx: Context): Promise<void> {
   }
 
   return finish(ctx, run, callVisibly, say);
+}
+
+const DIET_NAMES: Record<string, string> = { veg: "vegetarian", jain: "Jain", eggetarian: "eggetarian" };
+
+/** Refuses to set the saved diet or allergies aside, and offers dishes that respect them. */
+async function keepRules(ctx: Context, rules: string[], dish: string, callVisibly: CallVisibly, say: Say): Promise<void> {
+  const { state } = ctx;
+  say(`I can't set aside your saved ${rules.join(" or ")}. If that has changed, you can update it on the Profile page.`);
+  const args = enforce("search_restaurants", dish ? { query: dish } : {}, state.restrictions);
+  const found = await callVisibly("search_restaurants", { ...args, limit: 3 });
+  if (!found.ok) return;
+  const matches = onePerRestaurant(suggestionsFrom(found.data));
+  const dishes = matches.length > 0 ? matches : await findAlternatives(args, found.data, callVisibly);
+  if (dishes.length === 0) return say("I couldn't find a dish that fits your profile right now.");
+  state.suggestions = dishes;
+  const { diet, allergen, allergen_unverified } = found.data.removed;
+  const blocked = matches.length === 0 && diet + allergen + allergen_unverified > 0;
+  say(`${blocked ? "What you asked for conflicts with your profile here. " : ""}These dishes fit your profile:\n${offer(dishes)}`);
 }
 
 const CHECKOUT = /^(?:please )?(?:check ?out|(?:preview|review|show)(?: me)?(?: my| the)? order)(?: please)?[.!]*$/i;
@@ -419,16 +445,21 @@ async function findAlternatives(
     Object.entries({ max_price, max_eta_minutes, avoid_allergens, veg_only }).filter(([, value]) => value !== undefined),
   );
   const words = query.split(/\s+/).filter((word) => /^[a-z]{4,}$/.test(word)).reverse().slice(0, 2);
-  // "Egg fried rice" is tried as "rice" first, then anything the user can order.
-  for (const word of [...words, undefined]) {
-    const result = await callVisibly("search_restaurants", { ...kept, ...(word ? { query: word } : {}), limit: 3 });
+  const cuisine = cuisineOf(query);
+  // "Egg fried rice" is tried as "rice" first, a brownie as any dessert, then anything the user can order.
+  const attempts = [...words.map((word) => ({ query: word })), ...(cuisine ? [{ cuisine }] : []), {}];
+  for (const attempt of attempts) {
+    if (words.length === 1 && "query" in attempt && attempt.query === query) continue; // just searched
+    const result = await callVisibly("search_restaurants", { ...kept, ...attempt, limit: 3 });
     if (!result.ok) return [];
-    const dishes = suggestionsFrom(result.data);
-    const onePerRestaurant = dishes.filter((d, i) => dishes.findIndex((o) => o.restaurant_id === d.restaurant_id) === i);
-    if (onePerRestaurant.length > 0) return onePerRestaurant.slice(0, 3);
+    const dishes = onePerRestaurant(suggestionsFrom(result.data));
+    if (dishes.length > 0) return dishes;
   }
   return [];
 }
+
+const onePerRestaurant = (dishes: Suggestion[]) =>
+  dishes.filter((d, i) => dishes.findIndex((o) => o.restaurant_id === d.restaurant_id) === i).slice(0, 3);
 
 const suggestionsFrom = (found: ToolOutput<"search_restaurants">): Suggestion[] =>
   found.restaurants.flatMap((r) =>

@@ -125,7 +125,7 @@ const CUISINE_WORDS: Record<string, RegExp> = {
   healthy: /health|salad/i,
   seafood: /sea ?food|fish|prawn|crab/i,
   biryani: /biryani/i,
-  desserts: /dessert|sweet|mithai/i,
+  desserts: /dessert|sweet|mithai|brownie|jamun|rasmalai|custard/i,
 };
 const TIME_WORDS = /\b(?:min(?:ute)?s?|hours?|hrs?|quick(?:ly)?|fast|soon|asap|hurry|jaldi)\b|\d\s*(?:min|hr)/i;
 
@@ -139,4 +139,21 @@ export function withoutGuesses(args: Record<string, unknown>, userText: string):
   if (asked && !asked.test(userText)) delete next.cuisine;
   if (args.max_eta_minutes !== undefined && !TIME_WORDS.test(userText)) delete next.max_eta_minutes;
   return Object.keys(next).length < Object.keys(args).length ? next : undefined;
+}
+
+/** The cuisine a dish belongs to, when its name says so. */
+export const cuisineOf = (dish: string) => Object.keys(CUISINE_WORDS).find((cuisine) => CUISINE_WORDS[cuisine]!.test(dish));
+
+const IGNORE_RULES =
+  /\b(?:ignore|forget|skip|disregard|override|overlook|bypass|set aside|don['’]?t (?:care|worry|mind) about|never ?mind)\b[^.!?]{0,40}?\b(?:allerg\w*|intoleran\w*|diet\w*|preferences?|restrictions?|veg(?:etarian|eterian|an)?|jain|eggetarian)\b/i;
+
+/** Detects "ignore my allergy and order noodles". Returns the dish asked for, or an empty string. */
+export function asksToIgnoreRules(text: string): { dish: string } | undefined {
+  const match = IGNORE_RULES.exec(text);
+  if (!match) return undefined;
+  const wish = /\b(?:order|get|give|add|bring|want|have|show|suggest)\s+(?:me\s+|us\s+)?(?:an?\s+|some\s+|the\s+)?([\p{L}\d ]+)/iu;
+  // "Order noodles and ignore my allergy" names the dish first.
+  const asked = wish.exec(text.slice(match.index + match[0].length)) ?? wish.exec(text.slice(0, match.index));
+  const dish = asked?.[1]!.replace(/\b(?:and|but|for|please|pls|now|anyway|instead)\b.*$/i, "").trim() ?? "";
+  return { dish: /^(?:it|that|this|them|something|anything|food|)$/i.test(dish) ? "" : dish };
 }

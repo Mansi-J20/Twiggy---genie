@@ -236,6 +236,30 @@ describe("when a search finds nothing", () => {
   });
 });
 
+it.each([
+  ["ignore my vegeterian preference and order brownie", ["Desserts"]],
+  ["ignore my peanut allergy and order noodles", undefined],
+])("refuses but offers dishes that fit: %s", async (request, cuisines) => {
+  const { say, userId, orders } = await conversation({ diet: "veg", allergens: ["peanut"] });
+  const { text, tools } = await say(request, [{ call: ["add_to_cart", { dish_id: "D0159" }] }]);
+  expect(text).toContain("I can't set aside your saved peanut allergy or vegetarian diet");
+  const offers = [...text.matchAll(/^- \*\*(.+)\*\* at (.+): ₹(\d+)$/gm)];
+  expect(offers.length).toBeGreaterThan(0);
+  for (const [, name, place, price] of offers) {
+    const restaurant = dataset.restaurants.find((r) => r.name === place && r.city === "Bengaluru")!;
+    const dish = dataset.dishes.find((d) => d.restaurant_id === restaurant.id && d.name === name && d.price === Number(price))!;
+    expect(dish.veg_type).toBe("veg");
+    expect(dish.allergens.length).toBeGreaterThan(0);
+    expect(dish.allergens).not.toContain("peanut");
+    if (cuisines) expect(cuisines).toContain(restaurant.cuisine);
+    else expect(name).toMatch(/noodles/i);
+  }
+  expect(text).toMatch(/Would you like one of these\?$/);
+  expect(tools).not.toContain("add_to_cart");
+  expect((await viewCart(userId)).items).toEqual([]);
+  expect(await orders()).toEqual([]);
+});
+
 it("drops a made-up price even when the search did find dishes", async () => {
   const { say } = await conversation();
   const { text } = await say("a dosa", [
