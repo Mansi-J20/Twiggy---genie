@@ -31,7 +31,7 @@ export function CartPanel({ cart, busy, onChange, onCheckout }: Props) {
             {cart.items.map((item) => (
               <li key={item.dish_id}>
                 <span className={`mark ${item.veg_type}`} title={item.veg_type} />
-                <span className="cart-name">{item.name}<small>₹{item.unit_price} each</small></span>
+                <span className="cart-name">{item.name}<small>₹{item.unit_price} each</small>{item.labelled_allergens.length === 0 && <small>No allergen information recorded</small>}</span>
                 <span className="stepper">
                   <button type="button" disabled={busy} onClick={() => setQuantity(item.dish_id, item.quantity - 1)} aria-label={`One less ${item.name}`}>−</button>
                   <span>{item.quantity}</span>
