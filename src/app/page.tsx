@@ -30,7 +30,7 @@ export default async function Home() {
         <blockquote>
           “Something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian.”
         </blockquote>
-        <Image className="scooter" src="/food/scooter.svg" width={300} height={184} alt="" unoptimized />
+        <Image className="scooter" src="/food/scooter.svg" width={300} height={157} alt="" unoptimized />
       </section>
       <AuthForm />
     </main>

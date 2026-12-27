@@ -43,11 +43,12 @@ input:not([type=radio], [type=checkbox]), select, textarea {
 .notice { background: var(--amber-tint); padding: 10px 12px; border-radius: var(--radius); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
-.welcome { min-height: 100%; display: grid; grid-template-columns: minmax(0, 720px) 350px; justify-content: center; align-content: center; gap: 36px; padding: 40px 24px; background: var(--cloth); color: var(--ink); }
-.welcome-pitch { position: relative; display: grid; align-content: center; gap: 14px; padding: 32px 350px 32px 36px; background: var(--ink); color: #fff; }
-.scooter { position: absolute; right: 28px; top: 50%; translate: 0 -50%; }
+.welcome { min-height: 100%; display: grid; grid-template-columns: minmax(0, 580px) 350px; justify-content: center; align-content: center; gap: 72px; padding: 40px 24px; background: var(--cloth); color: var(--ink); }
+.welcome-pitch { position: relative; display: grid; align-content: center; gap: 14px; padding: 32px 36px; background: var(--ink); color: #fff; }
+/* The pale edge keeps the scooter clear on both the black box and the checked cloth. */
+.scooter { position: absolute; right: -52px; bottom: -44px; filter: drop-shadow(2px 0 0 #fff3df) drop-shadow(-2px 0 0 #fff3df) drop-shadow(0 2px 0 #fff3df) drop-shadow(0 -2px 0 #fff3df); }
 .welcome .brand { color: #fff; }
-.welcome h1 { font-size: clamp(2.2rem, 4.4vw, 2.8rem); font-weight: 800; letter-spacing: -.02em; }
+.welcome h1 { font-size: clamp(2.2rem, 4.4vw, 3.3rem); font-weight: 800; letter-spacing: -.02em; }
 .welcome .lead { color: #fff; }
 .welcome blockquote { background: var(--mustard); color: var(--ink); padding: 14px 18px; max-width: 270px; font-weight: 500; }
 .card { display: grid; gap: 12px; padding: 22px 24px 30px; background: var(--paper); color: var(--ink); }
@@ -134,10 +135,10 @@ pre { font: .84rem/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pr
 .cart dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 1100px) {
-  .welcome { grid-template-columns: minmax(0, 480px); gap: 28px; padding: 24px 20px; align-content: start; }
-  .welcome-pitch { padding: 24px 22px 28px; }
+  .welcome { grid-template-columns: minmax(0, 480px); gap: 48px; padding: 24px 20px; align-content: start; }
+  .welcome-pitch { padding: 24px 22px 92px; }
   .welcome blockquote { max-width: none; }
-  .scooter { position: static; translate: none; justify-self: center; width: min(100%, 260px); height: auto; }
+  .scooter { right: -10px; bottom: -32px; width: 210px; height: auto; }
 }
 
 @media (max-width: 860px) {
