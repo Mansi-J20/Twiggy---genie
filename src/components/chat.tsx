@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ToolResult } from "@/lib/genie/tools";
+import { openOptions, optionName } from "@/lib/genie/options";
 import type { GenieMessage } from "@/lib/genie/turn";
 import type { ToolOutput } from "@/lib/mcp/contracts";
 import { api } from "./api";
@@ -134,12 +135,20 @@ function Message({ message, active, onReply }: { message: GenieMessage; active: 
   const awaitingYes =
     (last?.toolName === "preview_order" && result?.ok) ||
     (last?.toolName === "place_order" && result && !result.ok && result.error.code === "ADDITIONAL_CONFIRMATION_REQUIRED");
+  const options = active && !awaitingYes ? [...new Set(openOptions(text).map(optionName).filter(Boolean))] : [];
   const placed = last?.toolName === "place_order" && result?.ok ? (result.data as ToolOutput<"place_order">) : undefined;
   return (
     <div className="message genie">
       {tools.length > 0 && <ToolTrace parts={tools} />}
       {text && <div className="bubble"><RichText text={text} /></div>}
       {placed && <OrderStatus orderId={placed.order_id} />}
+      {options.length > 1 && (
+        <div className="options" role="group" aria-label="Pick one">
+          {options.map((option) => (
+            <button key={option} type="button" className="secondary" onClick={() => onReply(option)}>{option}</button>
+          ))}
+        </div>
+      )}
       {active && awaitingYes && (
         <div className="row">
           <button type="button" className="primary" onClick={() => onReply("Yes")}>Yes, place it</button>

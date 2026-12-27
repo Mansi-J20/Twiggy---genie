@@ -6,8 +6,9 @@ import { setTestNow } from "@/lib/commerce/clock";
 import { viewCart } from "@/lib/commerce/cart";
 import { requireProfile } from "@/lib/commerce/profile";
 import { closeDb, getDb, schema } from "@/lib/db";
+import { openOptions, optionName } from "@/lib/genie/options";
 import { openToolbox } from "@/lib/genie/tools";
-import { NEW_CHAT, offeredSeveral, runTurn, type ChatState, type GenieMessage } from "@/lib/genie/turn";
+import { NEW_CHAT, runTurn, type ChatState, type GenieMessage } from "@/lib/genie/turn";
 import { handleMcp } from "@/lib/mcp/server";
 import { DAYTIME, newUser } from "../helpers";
 
@@ -180,7 +181,7 @@ it("asks which dish when a bare yes follows several options, and keeps the cart 
   const pick = [{ call: ["add_to_cart", { dish_id: "D0002", replace_cart: true }] as [string, Record<string, unknown>] }];
   for (const yes of ["yes", "ok", "yes"]) {
     const reply = await say(yes, pick);
-    expect(reply.text).toMatch(/^Which one/);
+    expect(reply.text).toMatch(/Combo.*Regular.*Which one would you like\?$/s);
     expect(reply.tools).toEqual([]);
   }
   expect((await viewCart(userId)).items.map((i) => i.dish_id)).toEqual(["D0001"]);
@@ -190,9 +191,10 @@ it("asks which dish when a bare yes follows several options, and keeps the cart 
 it("treats a yes to one named dish as clear", () => {
   const options = "- Masala Dosa: ₹100\n- Idli Sambar: ₹90\n\n";
   const known = [{ name: "Masala Dosa" }, { name: "Idli Sambar" }];
-  expect(offeredSeveral(`${options}Shall I add the Masala Dosa?`, known)).toBe(false);
-  expect(offeredSeveral(`${options}Would you like one of these?`, known)).toBe(true);
-  expect(offeredSeveral("- Masala Dosa: ₹100\n\nWould you like it?", known)).toBe(false);
+  expect(openOptions(`${options}Shall I add the Masala Dosa?`, known)).toEqual([]);
+  expect(openOptions(`${options}Would you like one of these?`, known)).toHaveLength(2);
+  expect(openOptions("- Masala Dosa: ₹100\n\nWould you like it?", known)).toEqual([]);
+  expect(optionName("**Idli** at Dosa Hub 4: ₹90, spice level 1")).toBe("Idli at Dosa Hub 4");
 });
 
 it("says so when no model is available, and orders nothing", async () => {

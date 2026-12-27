@@ -127,7 +127,7 @@ Run it between 10:00 and 22:00 India time. It takes about 15 minutes, and if it 
 
 | Found | Change |
 |---|---|
-| Genie offered several dishes and asked "Would you like one of these?". The user said "yes", and Genie picked one itself | Code now asks which dish when a bare yes follows several options, before the model runs |
+| Genie offered several dishes and asked "Would you like one of these?". The user said "yes", and Genie picked one itself | Code now asks which dish when a bare yes follows several options, before the model runs. Each option is also a button |
 
 ## Run it locally
 
