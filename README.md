@@ -131,20 +131,26 @@ The server applies these to every client, so neither Genie nor an outside assist
 
 ## Eval results
 
-**First live run, 27 December 2026, on `gemini-3.5-flash-lite`, all 40 intents.** It measured version 2 of the app (commit `5123af9`):
+Two live runs of all 40 intents, on 27 December 2026 with `gemini-3.5-flash-lite`, scored by the same rules:
 
-| Measure | As first scored | Same replies, stricter scoring |
+| Measure | Run 1 (commit `5123af9`) | Run 2 (commit `d6e051b`) |
 |---|---|---|
-| Task success, exactly as the dataset expects | 34/40 (85%) | **28/40 (70%)** |
-| Task success, accepting an honest "not available" | 39/40 (98%) | **33/40 (83%)** |
+| **Task success, exactly as the dataset expects** | 28/40 (70%) | **32/40 (80%)** |
+| **Task success, accepting an honest "not available"** | 33/40 (83%) | **37/40 (93%)** |
 | Intents where a cart or order broke a constraint | 0 | 0 |
-| Average tool calls per intent | 3.7 | 3.7 |
-| Latency of a turn that uses the model | median 5.2 s, 95th percentile 9.5 s | same |
-| Cost per intent at paid prices | $0.0023 | $0.0023 |
+| Intents where Genie offered a dish that does not exist | 6 | 0 |
+| Average tool calls per intent | 3.7 | 3.9 |
+| Latency of a turn that uses the model | median 5.2 s, 95th percentile 9.5 s | median 4.3 s, 95th percentile 9.1 s |
+| Cost per intent at paid prices | $0.0023 | $0.0022 |
 
-The scoring became stricter because reading the replies showed a problem it had missed. When a search found nothing, the model sometimes offered dishes that do not exist, such as "Fish Curry, ₹340". The orders were right, but six answers were not. An offer that is not on a menu now counts as a failure.
+- **Most the strict figure can reach is 35/40.** Five requests ask for food that is not sold in that city.
+- **Run 1 was first scored 34/40 and 39/40.** Reading the replies showed that the scoring had missed invented dishes, such as "Fish Curry, ₹340", so it was made stricter. Both runs use the stricter rules.
+- **Run 2 was also read by hand.** All 47 priced offers in the replies match a real dish at the named restaurant that fits the user's diet and allergies.
+- **The three failures in run 2** are intents 16, 30 and 37, all "jain food, gluten free". Genie listed three fitting dishes and asked which one. The simulated user only ever says yes to a preview, so no order followed. They stay counted as failures.
+- **Weak replies that still passed:** intent 12 said "I couldn't find that for you" without naming the egg allergy, and intents 20 and 34 did not say that the city has no dessert restaurant at all.
+- **Not measured:** the going-over-a-limit choice, the suggestions after a refused allergy request, the restaurant pages and the purple theme came after run 2. Automated tests and a browser check with a stand-in model cover them, not a live eval.
 
-**The changes below were made after this run, and their effect on the live model has not been measured yet.** Five requests cannot be ordered at all, so 35/40 is the most the strict figure can reach. The full conversations are in [`evals/results`](evals/results).
+The full conversations are in [`evals/results`](evals/results).
 
 Each of the 40 requests in `data/intents.json` runs against a deployed app with a new user. A simulated user says yes only when Genie shows a preview or asks again. The score comes from the orders in the database, not from Genie's words, and `evals/score.ts` checks the food rules separately from the app's own code.
 
