@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+**Live app:** https://twiggy-genie-sigma-nine.vercel.app
+
 Tell Genie what you feel like eating. It searches Twiggy's restaurants, builds a cart that fits your diet, allergies and budget, shows you the order, and places it only after you say yes.
 
 The same eight tools are open to any AI assistant through MCP (Model Context Protocol). One TypeScript app holds three parts:
@@ -12,10 +14,10 @@ The same eight tools are open to any AI assistant through MCP (Model Context Pro
 
 ## Get a test token
 
-No account is needed. Replace the address with the live app's.
+No account is needed.
 
 ```bash
-curl -X POST https://YOUR-APP.vercel.app/api/eval/token \
+curl -X POST https://twiggy-genie-sigma-nine.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -31,14 +33,14 @@ The answer is `{"token":"twg_..."}`. Each call creates a new user with that prof
 
 ## Connect an assistant
 
-- **Address:** `https://YOUR-APP.vercel.app/mcp`
+- **Address:** `https://twiggy-genie-sigma-nine.vercel.app/mcp`
 - **Transport:** Streamable HTTP, stateless
 - **Sign-in:** the header `Authorization: Bearer <token>`. Use a test token, or create a personal one on the app's **Connect an assistant** page.
 
 **MCP Inspector**
 
 ```bash
-npx @modelcontextprotocol/inspector --cli https://YOUR-APP.vercel.app/mcp \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-sigma-nine.vercel.app/mcp \
   --transport http --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
 ```
 
@@ -46,7 +48,7 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-APP.vercel.app/mcp \
 
 ```json
 { "mcpServers": { "twiggy": {
-  "url": "https://YOUR-APP.vercel.app/mcp",
+  "url": "https://twiggy-genie-sigma-nine.vercel.app/mcp",
   "headers": { "Authorization": "Bearer YOUR_TOKEN" } } } }
 ```
 
@@ -55,7 +57,7 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-APP.vercel.app/mcp \
 ```json
 { "mcpServers": { "twiggy": {
   "command": "npx",
-  "args": ["-y", "mcp-remote", "https://YOUR-APP.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+  "args": ["-y", "mcp-remote", "https://twiggy-genie-sigma-nine.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
   "env": { "TWIGGY_AUTH": "Bearer YOUR_TOKEN" } } } }
 ```
 
@@ -68,7 +70,7 @@ What has been tested so far:
 | MCP Inspector, command line | Lists the tools and adds to the cart, on a local server |
 | Cursor and Claude Desktop | Configuration written from their documentation, not tested yet |
 
-`npm run mcp:smoke -- https://YOUR-APP.vercel.app` repeats the first two tests against any address.
+`npm run mcp:smoke -- https://twiggy-genie-sigma-nine.vercel.app` repeats the first two tests against any address.
 
 ## The eight tools
 
@@ -116,10 +118,16 @@ Two success figures are reported. Five requests ask for food the dataset does no
 - The one intent above ₹2,000 asks for a dish that Pune does not sell. An extra case asks for the same dish in Hyderabad, where it exists, and is reported outside the 40.
 
 ```bash
-npm run eval -- https://YOUR-APP.vercel.app
+npm run eval -- https://twiggy-genie-sigma-nine.vercel.app
 ```
 
 Run it between 10:00 and 22:00 India time. It takes about 15 minutes, and if it stops at a model limit the same command continues it. The **Evals** workflow on the repository's Actions tab does the same without installing anything.
+
+### Changes made after live use
+
+| Found | Change |
+|---|---|
+| Genie offered several dishes and asked "Would you like one of these?". The user said "yes", and Genie picked one itself | Code now asks which dish when a bare yes follows several options, before the model runs |
 
 ## Run it locally
 

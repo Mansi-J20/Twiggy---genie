@@ -7,7 +7,7 @@ import { viewCart } from "@/lib/commerce/cart";
 import { requireProfile } from "@/lib/commerce/profile";
 import { closeDb, getDb, schema } from "@/lib/db";
 import { openToolbox } from "@/lib/genie/tools";
-import { NEW_CHAT, runTurn, type ChatState, type GenieMessage } from "@/lib/genie/turn";
+import { NEW_CHAT, offeredSeveral, runTurn, type ChatState, type GenieMessage } from "@/lib/genie/turn";
 import { handleMcp } from "@/lib/mcp/server";
 import { DAYTIME, newUser } from "../helpers";
 
@@ -171,6 +171,28 @@ it("asks one question when there is nothing to act on, without calling the model
     expect(reply.text.match(/\?/g)).toHaveLength(1);
     expect((await viewCart(userId)).items).toEqual([]);
   }
+});
+
+it("asks which dish when a bare yes follows several options, and keeps the cart as it was", async () => {
+  const { say, userId } = await conversation();
+  await say("a dosa", [{ call: ["add_to_cart", { dish_id: "D0001" }] }]);
+  await say("any noodles?", [{ text: "I found:\n- Veg Hakka Noodles (Combo): ₹228\n- Veg Hakka Noodles (Regular): ₹286\n\nWould you like one of these?" }]);
+  const pick = [{ call: ["add_to_cart", { dish_id: "D0002", replace_cart: true }] as [string, Record<string, unknown>] }];
+  for (const yes of ["yes", "ok", "yes"]) {
+    const reply = await say(yes, pick);
+    expect(reply.text).toMatch(/^Which one/);
+    expect(reply.tools).toEqual([]);
+  }
+  expect((await viewCart(userId)).items.map((i) => i.dish_id)).toEqual(["D0001"]);
+  expect((await say("the first one", pick)).text).toContain("Your order from");
+});
+
+it("treats a yes to one named dish as clear", () => {
+  const options = "- Masala Dosa: ₹100\n- Idli Sambar: ₹90\n\n";
+  const known = [{ name: "Masala Dosa" }, { name: "Idli Sambar" }];
+  expect(offeredSeveral(`${options}Shall I add the Masala Dosa?`, known)).toBe(false);
+  expect(offeredSeveral(`${options}Would you like one of these?`, known)).toBe(true);
+  expect(offeredSeveral("- Masala Dosa: ₹100\n\nWould you like it?", known)).toBe(false);
 });
 
 it("says so when no model is available, and orders nothing", async () => {

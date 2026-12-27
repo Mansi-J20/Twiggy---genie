@@ -41,7 +41,8 @@ Genie goes one step further. Its model is not given `place_order` at all. Code r
 
 1. If a preview is on screen, code reads the reply as yes, no, unclear or something else.
 2. Code then looks for anything to act on. "Something nice" and "make it two" with an empty cart contain nothing, so Genie asks one question without calling the model.
-3. Everything else goes to the model, which is told to act and state its assumption rather than ask.
+3. If Genie's last message offered several dishes, a bare yes does not say which one, so code asks.
+4. Everything else goes to the model, which is told to act and state its assumption rather than ask.
 
 Acting early is cheap, because nothing is bought without a yes. The question is kept for requests where any search would be a guess.
 

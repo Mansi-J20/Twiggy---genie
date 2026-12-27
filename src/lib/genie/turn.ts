@@ -122,6 +122,10 @@ async function respond(ctx: Context): Promise<void> {
     if (reply === "no") return say("No problem, nothing was ordered. Your cart is still saved. What would you like to change?");
   }
 
+  if (["yes", "unclear"].includes(classifyReply(text)) && offeredSeveral(textOf(ctx.history.at(-1)), state.suggestions)) {
+    return say(WHICH_ONE);
+  }
+
   state.restrictions = addRestrictions(state.restrictions, text);
   const cart = await callVisibly("view_cart", {});
   if (!cart.ok) return say(cart.error.message);
@@ -165,8 +169,20 @@ async function finish({ state }: Context, run: AgentRun, callVisibly: CallVisibl
 }
 
 const endsWithQuestion = (message?: GenieMessage) => message?.role === "assistant" && textOf(message).trim().endsWith("?");
-const textOf = (message: GenieMessage) =>
-  message.parts.map((part) => (part.type === "text" ? part.text : "")).filter(Boolean).join("\n");
+const textOf = (message?: GenieMessage) =>
+  (message?.parts ?? []).map((part) => (part.type === "text" ? part.text : "")).filter(Boolean).join("\n");
+
+const WHICH_ONE = "Which one would you like? Tell me its name or its place in the list.";
+
+/** True when Genie's last message left a choice open, so a bare yes does not say which dish. */
+export function offeredSeveral(reply: string, suggestions: { name: string }[]): boolean {
+  if (reply.trim() === WHICH_ONE) return true;
+  const lines = reply.trim().split("\n");
+  const question = lines.at(-1)!;
+  const options = lines.filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+/.test(line));
+  // "Shall I add the Masala Dosa?" names one dish, so a yes to it is clear.
+  return question.trim().endsWith("?") && options.length > 1 && !suggestions.some((s) => question.includes(s.name));
+}
 const limitArgs = (r: Restrictions) => (r.maxTotal === undefined ? {} : { max_total: r.maxTotal });
 
 /** Handles a clear yes to the preview on screen, including the second yes for large orders. */
