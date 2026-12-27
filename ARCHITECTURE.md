@@ -46,7 +46,7 @@ Genie goes one step further. Its model is not given `place_order` at all. Code r
 
 Acting early is cheap, because nothing is bought without a yes. The question is kept for requests where any search would be a guess.
 
-After the model finishes, code adds a preview whenever the cart changed, even if the model forgot. Limits the user states ("no peanuts", "under ₹300") are read by code and added to every later tool call, so the model cannot lose them.
+After the model finishes, code adds a preview whenever the cart changed, even if the model forgot. Limits the user states ("no peanuts", "under ₹300") are read by code and added to every later tool call, so the model cannot lose them. Only the user can raise a price limit, by choosing to go above it. The new limit is then exactly the total they were shown, and orders above the saved budget or ₹2,000 still need a second yes.
 
 ## Keeping Genie's words true
 
@@ -96,4 +96,5 @@ Order status is not driven by a background job. The schedule is saved with the o
 
 - The language model runs on a free quota. When all configured models are unavailable, Genie says so and orders nothing.
 - Delivery distance is measured from a city average, not from the user's real address.
+- There is no password reset, because it would need an email service.
 - Allergen checks are only as good as the dataset's labels. The app never calls a dish safe.

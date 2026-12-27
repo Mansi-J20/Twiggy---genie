@@ -8,7 +8,7 @@ The same eight tools are open to any AI assistant through MCP (Model Context Pro
 
 - **Commerce API**: restaurants, menus, carts, orders and every safety rule
 - **MCP server** at `/mcp`: the API as eight tools, each call tied to one user
-- **Genie web app**: a streaming chat that shows each tool call, with a live cart and order tracking
+- **Genie web app**: a streaming chat that shows each tool call, with a live cart and order tracking. Restaurants and menus can also be browsed by hand
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the design and the decisions behind it.
 
@@ -94,7 +94,7 @@ The server applies these to every client, so neither Genie nor an outside assist
 - **Diet:** `veg` and `jain` never get egg or meat, and `jain` also needs the dish to be marked Jain-friendly. `eggetarian` adds egg.
 - **Allergies:** a dish that lists the allergen, or names it, is blocked. A dish with no allergen information is blocked too for anyone with an allergy, and confirming does not change that. 875 of the 3,000 dishes have none.
 - **Allergens the dataset does not record**, such as fish or sesame, cannot be verified for any dish, so a user with such an allergy cannot order.
-- **Budget:** going above the profile budget needs a second confirmation. A limit stated in the request, such as "under ₹300", cannot be overridden.
+- **Budget:** going above the profile budget needs a second confirmation. A limit stated in the request, such as "under ₹300", holds until the user changes it. In the chat, Genie warns and offers two choices: go above it for this order, or bring the cart within it. A bare "yes" chooses neither. Over MCP, a preview with `max_total` refuses a larger cart. The saved budget never changes from the chat.
 - **Opening:** `is_open` must be true and the time in India must be within `open_hours`. **Outside 10:00 to 23:00 India time most restaurants refuse orders.**
 - **City:** orders are limited to the user's city. Menus from other cities can be read, and are marked as not orderable.
 
@@ -107,7 +107,7 @@ The server applies these to every client, so neither Genie nor an outside assist
 
 ## Eval results
 
-**First live run, 27 December 2026, on `gemini-3.5-flash-lite`, all 40 intents:**
+**First live run, 27 December 2026, on `gemini-3.5-flash-lite`, all 40 intents.** It measured version 2 of the app (commit `5123af9`):
 
 | Measure | As first scored | Same replies, stricter scoring |
 |---|---|---|
@@ -145,6 +145,7 @@ Run it between 10:00 and 22:30 India time. It takes about 15 minutes, and if it 
 | Intents 2 and 16: the model first searched a cuisine nobody asked for and found nothing. It recovered, but not reliably | Code repeats an empty search without filters the user never mentioned |
 | In live use, a "yes" to a list of dishes made Genie pick one itself | Code asks which one, and each option is a button |
 | In live use, Genie refused to ignore an allergy but stopped there, and once guessed at ingredients | It still refuses, and code lists real dishes that fit the profile in the same reply |
+| In live use, a cart above a stated limit was a dead end | Genie warns, then offers buttons to go above the limit or bring the cart within it |
 | "Forget the budget" could not take back an earlier "under ₹300" | Only a clear withdrawal like this lifts a stated limit. A yes still does not |
 
 ## Run it locally

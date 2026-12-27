@@ -92,6 +92,14 @@ export function addRestrictions(previous: Restrictions, text: string): Restricti
   return next;
 }
 
+/** Whether this message itself names a price limit. */
+export const statesLimit = (text: string) => LIMIT.test(text) || LIMIT_AFTER.test(text);
+
+/** A choice to exceed a limit in so many words. A bare yes is not one. */
+export const asksToGoOver = (text: string) =>
+  /\b(?:go|order|continue|proceed|carry on|keep)\b[^.!?]*\b(?:above|over|beyond|past|anyway|exceed\w*)\b/i.test(text) &&
+  !/\b(?:not|don['’]?t|never|no)\b/i.test(text);
+
 const EMPTY_WORDS = new Set(
   ("a an and any anything i im am me my we us the some something someone nice good tasty yummy delicious great best food foods " +
     "meal eat eating order get want need would like love please pls can could you u hungry hello hi hey genie bhai yaar kuch " +

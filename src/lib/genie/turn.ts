@@ -16,14 +16,16 @@ import type { ToolName, ToolOutput } from "@/lib/mcp/contracts";
 import { buildInstructions, type GenieProfile, type Suggestion } from "./prompt";
 import { explanationOnly, Facts } from "./grounding";
 import { openOptions } from "./options";
-import type { Toolbox, ToolResult } from "./tools";
-import { addRestrictions, asksToIgnoreRules, cuisineOf, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
+import type { Toolbox, ToolError, ToolResult } from "./tools";
+import { addRestrictions, asksToGoOver, asksToIgnoreRules, statesLimit, cuisineOf, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
 
 type Preview = ToolOutput<"preview_order">;
 
 export type ChatState = {
   /** The preview on screen that a yes would apply to. */
   pending?: { id: string; total: number; budget: number; reasons: string[]; stage: "first" | "second" };
+  /** A cart above a limit the user stated, waiting for them to choose what to do. */
+  overLimit?: { total: number; limit: number };
   restrictions: Restrictions;
   suggestions: Suggestion[];
 };
@@ -124,6 +126,19 @@ async function respond(ctx: Context): Promise<void> {
     if (reply === "no") return say("No problem, nothing was ordered. Your cart is still saved. What would you like to change?");
   }
 
+  const { overLimit } = state;
+  if (overLimit) {
+    if (asksToGoOver(text)) {
+      // The user raised their own limit, to exactly the total they were shown.
+      state.restrictions = { ...state.restrictions, maxTotal: overLimit.total };
+      delete state.overLimit;
+      return finish(ctx, { cartChanged: true, found: false, facts: new Facts() }, callVisibly, say);
+    }
+    if (["yes", "unclear"].includes(classifyReply(text))) return say(limitChoice(overLimit));
+    delete state.overLimit;
+    if (classifyReply(text) === "no") return say("No problem, nothing was ordered. Your cart is still saved. What would you like to change?");
+  }
+
   if (["yes", "unclear"].includes(classifyReply(text))) {
     // A bare yes to several dishes does not say which one.
     const options = openOptions(textOf(ctx.history.at(-1)), state.suggestions);
@@ -179,6 +194,11 @@ async function keepRules(ctx: Context, rules: string[], dish: string, callVisibl
   say(`${blocked ? "What you asked for conflicts with your profile here. " : ""}These dishes fit your profile:\n${offer(dishes)}`);
 }
 
+const overLimitOf = ({ details }: ToolError) => ({ total: Number(details?.total), limit: Number(details?.max_total) });
+const limitChoice = ({ total, limit }: { total: number; limit: number }) =>
+  `Your cart comes to **${rupees(total)}**, which is ${rupees(total - limit)} above the ${rupees(limit)} limit you set. Nothing was ordered. ` +
+  `Do you want to go above ${rupees(limit)} for this order, or bring the cart within it?`;
+
 const CHECKOUT = /^(?:please )?(?:check ?out|(?:preview|review|show)(?: me)?(?: my| the)? order)(?: please)?[.!]*$/i;
 
 type CallVisibly = <T extends ToolName>(name: T, args: Record<string, unknown>) => Promise<ToolResult<T>>;
@@ -189,7 +209,12 @@ async function finish({ state }: Context, run: AgentRun, callVisibly: CallVisibl
   if (run.cartChanged && !run.preview && !run.previewRefused) {
     const result = await callVisibly("preview_order", limitArgs(state.restrictions));
     if (result.ok) run.preview = result.data;
+    else if (result.error.code === "MAX_TOTAL_EXCEEDED") run.overLimit = overLimitOf(result.error);
     else if (result.error.code !== "CART_EMPTY") say(result.error.message);
+  }
+  if (run.overLimit && !run.preview) {
+    state.overLimit = run.overLimit;
+    return say(limitChoice(run.overLimit));
   }
   if (run.preview) {
     const { confirmation_id, total, budget, extra_confirmation_reasons } = run.preview;
@@ -238,6 +263,10 @@ async function confirm(
   delete state.pending;
   if (["CONFIRMATION_EXPIRED", "CONFIRMATION_STALE"].includes(result.error.code)) {
     const again = await callVisibly("preview_order", limitArgs(state.restrictions));
+    if (!again.ok && again.error.code === "MAX_TOTAL_EXCEEDED") {
+      state.overLimit = overLimitOf(again.error);
+      return say(limitChoice(state.overLimit));
+    }
     if (again.ok) {
       const { confirmation_id, total, budget, extra_confirmation_reasons } = again.data;
       state.pending = { id: confirmation_id, total, budget, reasons: extra_confirmation_reasons, stage: "first" };
@@ -252,6 +281,7 @@ type AgentRun = {
   cartChanged: boolean;
   preview?: Preview;
   previewRefused?: boolean;
+  overLimit?: { total: number; limit: number };
   /** Whether any search or menu showed something the user can order. */
   found: boolean;
   /** Real dishes found by code after a search came back empty. */
@@ -294,7 +324,8 @@ async function runAgent(
       instructions,
       messages,
       tools: agentTools(ctx, run, callVisibly),
-      stopWhen: [isStepCount(MAX_STEPS), () => run.preview !== undefined],
+      // Over a limit from an earlier message the choice is the user's. Over one stated just now, the model picks again.
+      stopWhen: [isStepCount(MAX_STEPS), () => run.preview !== undefined || (run.overLimit !== undefined && !statesLimit(ctx.text))],
       temperature: 0.2,
       maxRetries: 1,
       onError: ({ error }) => console.error(`Model ${id} failed`, error instanceof Error ? error.message : error),
@@ -491,7 +522,11 @@ function remember(name: ToolName, result: ToolResult, state: ChatState, run: Age
     if (result.ok) {
       run.preview = result.data as Preview;
       run.previewRefused = false;
-    } else run.previewRefused = true; // the model sees why and explains it
+      delete run.overLimit;
+    } else {
+      run.previewRefused = true; // the model sees why and explains it
+      if (result.error.code === "MAX_TOTAL_EXCEEDED") run.overLimit = overLimitOf(result.error);
+    }
     return;
   }
   if (!result.ok) return;
@@ -499,6 +534,7 @@ function remember(name: ToolName, result: ToolResult, state: ChatState, run: Age
     run.cartChanged = true;
     // A later change makes an earlier preview out of date.
     delete run.preview;
+    delete run.overLimit;
     run.previewRefused = false;
   }
   run.facts.learn(result.data);

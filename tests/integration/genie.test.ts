@@ -153,6 +153,32 @@ describe("a model that misbehaves", () => {
     expect(over.text).toContain("above the ₹300 limit");
   });
 
+  it("lets the user go above their own limit, but only when they say so", async () => {
+    const { say, orders, userId } = await conversation({ budget: 500 });
+    await say("a dosa under 400", [{ call: ["add_to_cart", { dish_id: "D0001" }] }]); // ₹343
+    const two = [{ call: ["add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" }] as [string, Record<string, unknown>] }];
+    const over = await say("make it two", two);
+    expect(over.text).toMatch(/₹686.*₹286 above the ₹400 limit you set.*bring the cart within it\?/);
+    expect((await say("yes")).text).toContain("above the ₹400 limit"); // a bare yes chooses neither
+    const raised = await say("Go above ₹400 for this order");
+    expect(raised.text).toContain("Total ₹686");
+    expect(await orders()).toEqual([]);
+    expect((await say("yes")).text).toMatch(/confirm once more.*above your ₹500 budget/is); // the saved budget still counts
+    expect(await orders()).toEqual([]);
+    await say("yes");
+    expect((await orders())[0]!.total).toBe(686);
+    expect((await requireProfile(userId)).budget).toBe(500);
+  });
+
+  it("brings the cart within the limit when asked", async () => {
+    const { say, userId } = await conversation();
+    await say("a dosa under 400", [{ call: ["add_to_cart", { dish_id: "D0001" }] }]);
+    await say("make it two", [{ call: ["add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" }] }]);
+    const less = await say("Bring my cart under ₹400", [{ call: ["add_to_cart", { dish_id: "D0001", quantity: 1, mode: "set" }] }, { text: "Back to one." }]);
+    expect(less.text).toContain("Total ₹343");
+    expect((await viewCart(userId)).total).toBe(343);
+  });
+
   it("cannot cancel an order the user did not ask to cancel", async () => {
     const { say, orders } = await conversation();
     await say("a dosa", [{ call: ["add_to_cart", { dish_id: "D0001" }] }, { call: ["preview_order", {}] }]);

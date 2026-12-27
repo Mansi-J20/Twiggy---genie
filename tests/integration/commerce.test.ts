@@ -4,7 +4,7 @@ import { addToCart, viewCart } from "@/lib/commerce/cart";
 import { setTestNow } from "@/lib/commerce/clock";
 import { cancelOrder, listOrders, placeOrder, previewOrder, trackOrder } from "@/lib/commerce/orders";
 import { requireProfile, saveProfile } from "@/lib/commerce/profile";
-import { getMenu, searchRestaurants } from "@/lib/commerce/search";
+import { getMenu, listRestaurants, searchRestaurants } from "@/lib/commerce/search";
 import { closeDb, getDb, schema } from "@/lib/db";
 import { at, codeOf, dataset, DAYTIME, newUser } from "../helpers";
 
@@ -85,6 +85,14 @@ describe("search", () => {
     expect((await idsAt("23:30:00")).sort()).toEqual(["R010", "R040", "R070", "R100"]);
     expect(await idsAt("03:00:00")).toEqual([]);
     expect(await idsAt("19:00:00")).not.toContain("R052");
+  });
+
+  it("lists all restaurants of the user's city for browsing, closed ones marked", async () => {
+    const { userId } = await newUser({ city: "Bengaluru" });
+    const listed = await listRestaurants(await requireProfile(userId));
+    const expected = dataset.restaurants.filter((r) => r.city === "Bengaluru");
+    expect(listed.map((r) => r.restaurant_id).sort()).toEqual(expected.map((r) => r.id).sort());
+    for (const r of expected.filter((e) => !e.is_open)) expect(listed.find((l) => l.restaurant_id === r.id)!.open_now).toBe(false);
   });
 
   it("never returns restaurant descriptions", async () => {

@@ -6,6 +6,7 @@ import { api } from "./api";
 
 const LINKS = [
   ["/", "Order"],
+  ["/restaurants", "Restaurants"],
   ["/profile", "Profile"],
   ["/connect", "Connect an assistant"],
 ] as const;
@@ -21,7 +22,7 @@ export function Header({ name }: { name: string }) {
       <Link href="/" className="brand">Twiggy Genie</Link>
       <nav aria-label="Main">
         {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>
+          <Link key={href} href={href} aria-current={path === href || (href !== "/" && path.startsWith(`${href}/`)) ? "page" : undefined}>{label}</Link>
         ))}
       </nav>
       <button type="button" className="link" onClick={logOut} title={`Logged in as ${name}`}>Log out</button>

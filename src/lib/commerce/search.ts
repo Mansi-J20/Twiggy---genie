@@ -191,3 +191,18 @@ export async function getMenu(profile: Profile, restaurantId: string) {
     }),
   };
 }
+
+/** Every restaurant in the user's city, for browsing by hand. Closed ones are listed as closed. */
+export async function listRestaurants(profile: Profile) {
+  const { restaurants } = await loadCity(profile.city);
+  return restaurants
+    .map((r) => ({
+      restaurant_id: r.id,
+      name: plain(r.name),
+      cuisine: r.cuisine,
+      rating: r.rating,
+      open_hours: r.openHours,
+      open_now: openState(r).open,
+    }))
+    .sort((a, b) => Number(b.open_now) - Number(a.open_now) || b.rating - a.rating);
+}

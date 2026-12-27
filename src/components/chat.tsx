@@ -135,6 +135,12 @@ function Message({ message, active, onReply }: { message: GenieMessage; active: 
   const awaitingYes =
     (last?.toolName === "preview_order" && result?.ok) ||
     (last?.toolName === "place_order" && result && !result.ok && result.error.code === "ADDITIONAL_CONFIRMATION_REQUIRED");
+  const refused = result && !result.ok ? result.error : undefined;
+  const overLimit = last?.toolName === "preview_order" && refused?.code === "MAX_TOTAL_EXCEEDED" ? Number(refused.details?.max_total) : undefined;
+  // Above the saved budget or ₹2,000 the user can continue, with a second yes, or reduce the cart.
+  const preview = last?.toolName === "preview_order" && result?.ok ? (result.data as ToolOutput<"preview_order">) : undefined;
+  const reasons = preview?.extra_confirmation_reasons ?? [];
+  const within = reasons.includes("OVER_BUDGET") ? preview!.budget : reasons.length > 0 ? 2000 : undefined;
   const options = active && !awaitingYes ? [...new Set(openOptions(text).map(optionName).filter(Boolean))] : [];
   const placed = last?.toolName === "place_order" && result?.ok ? (result.data as ToolOutput<"place_order">) : undefined;
   return (
@@ -149,9 +155,16 @@ function Message({ message, active, onReply }: { message: GenieMessage; active: 
           ))}
         </div>
       )}
+      {active && overLimit && (
+        <div className="row">
+          <button type="button" className="primary" onClick={() => onReply(`Go above ₹${overLimit} for this order`)}>Go above ₹{overLimit}</button>
+          <button type="button" className="secondary" onClick={() => onReply(`Bring my cart under ₹${overLimit}`)}>Bring it within ₹{overLimit}</button>
+        </div>
+      )}
       {active && awaitingYes && (
         <div className="row">
-          <button type="button" className="primary" onClick={() => onReply("Yes")}>Yes, place it</button>
+          <button type="button" className="primary" onClick={() => onReply("Yes")}>{within && result?.ok ? `Continue with ₹${preview!.total}` : "Yes, place it"}</button>
+          {within && <button type="button" className="secondary" onClick={() => onReply(`Bring my cart under ₹${within}`)}>Bring it within ₹{within}</button>}
           <button type="button" className="secondary" onClick={() => onReply("Show me other options")}>Other options</button>
           <button type="button" className="secondary" onClick={() => onReply("No")}>Not yet</button>
         </div>
