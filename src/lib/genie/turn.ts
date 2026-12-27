@@ -17,7 +17,7 @@ import { buildInstructions, type GenieProfile, type Suggestion } from "./prompt"
 import { explanationOnly, Facts } from "./grounding";
 import { openOptions } from "./options";
 import type { Toolbox, ToolResult } from "./tools";
-import { addRestrictions, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
+import { addRestrictions, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
 
 type Preview = ToolOutput<"preview_order">;
 
@@ -378,6 +378,12 @@ function agentTools(ctx: Context, run: AgentRun, callVisibly: CallVisibly): Tool
         }
         const result = await ctx.toolbox.call(name, args);
         remember(name, result, ctx.state, run);
+        const wider = name === "search_restaurants" && result.ok && !run.found ? withoutGuesses(args, userWords(ctx)) : undefined;
+        if (wider) {
+          const again = await callVisibly("search_restaurants", wider);
+          remember(name, again, ctx.state, run);
+          if (run.found) return { ...again, note: "These match what the user asked for. A filter they did not ask for was left out." };
+        }
         if (name === "search_restaurants" && result.ok && !run.found && !run.alternatives) {
           run.alternatives = await findAlternatives(args, result.data as ToolOutput<"search_restaurants">, callVisibly);
           run.facts.learn(run.alternatives);
@@ -395,6 +401,9 @@ function agentTools(ctx: Context, run: AgentRun, callVisibly: CallVisibly): Tool
   }
   return tools;
 }
+
+const userWords = (ctx: Context) =>
+  [...ctx.history.filter((m) => m.role === "user").map(textOf), ctx.text].join("\n");
 
 /** Searches again with fewer conditions, keeping every limit the user stated. Nothing is added to the cart. */
 async function findAlternatives(

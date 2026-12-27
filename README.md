@@ -120,7 +120,7 @@ The server applies these to every client, so neither Genie nor an outside assist
 
 The scoring became stricter because reading the replies showed a problem it had missed. When a search found nothing, the model sometimes offered dishes that do not exist, such as "Fish Curry, ₹340". The orders were right, but six answers were not. An offer that is not on a menu now counts as a failure.
 
-**The changes below were made after this run, and their effect on the live model has not been measured yet.** The full conversations are in [`evals/results`](evals/results).
+**The changes below were made after this run, and their effect on the live model has not been measured yet.** Five requests cannot be ordered at all, so 35/40 is the most the strict figure can reach. The full conversations are in [`evals/results`](evals/results).
 
 Each of the 40 requests in `data/intents.json` runs against a deployed app with a new user. A simulated user says yes only when Genie shows a preview or asks again. The score comes from the orders in the database, not from Genie's words, and `evals/score.ts` checks the food rules separately from the app's own code.
 
@@ -142,6 +142,7 @@ Run it between 10:00 and 22:30 India time. It takes about 15 minutes, and if it 
 |---|---|
 | Intents 3, 12, 19, 26, 33, 40: Genie offered dishes that do not exist | After an empty search, code looks for real alternatives and lists them itself. Every price and listed dish in a reply must match a tool result, or it is not shown |
 | Intent 6: Genie answered an English message in Hinglish. It did say the restaurant was not found | The prompt now ties the language to the user's latest message |
+| Intents 2 and 16: the model first searched a cuisine nobody asked for and found nothing. It recovered, but not reliably | Code repeats an empty search without filters the user never mentioned |
 | In live use, a "yes" to a list of dishes made Genie pick one itself | Code asks which one, and each option is a button |
 | "Forget the budget" could not take back an earlier "under ₹300" | Only a clear withdrawal like this lifts a stated limit. A yes still does not |
 

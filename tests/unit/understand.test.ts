@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addRestrictions, clarifyingQuestion, classifyReply, NO_RESTRICTIONS } from "@/lib/genie/understand";
+import { addRestrictions, withoutGuesses, clarifyingQuestion, classifyReply, NO_RESTRICTIONS } from "@/lib/genie/understand";
 import { enforce } from "@/lib/genie/turn";
 import { normalizeAllergens } from "@/lib/commerce/allergens";
 
@@ -78,5 +78,15 @@ describe("taking a limit back", () => {
   it("lets non-veg back in only when the user says so, and never drops an allergen", () => {
     expect(addRestrictions(limited, "non veg is fine, no limit")).toEqual({ avoid: ["peanut"], vegOnly: false });
     expect(addRestrictions(limited, "something with chicken").vegOnly).toBe(true);
+  });
+});
+
+describe("filters the user did not ask for", () => {
+  it("drops a guessed cuisine or time and keeps the rest", () => {
+    expect(withoutGuesses({ cuisine: "North Indian", max_eta_minutes: 30, max_price: 200 }, "jain food under 200")).toEqual({ max_price: 200 });
+  });
+  it("keeps what the user did ask for", () => {
+    expect(withoutGuesses({ cuisine: "Chinese" }, "chinese food, I am allergic to soy")).toBeUndefined();
+    expect(withoutGuesses({ cuisine: "Desserts", max_eta_minutes: 30 }, "something sweet in 30 minutes")).toBeUndefined();
   });
 });

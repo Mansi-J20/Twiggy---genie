@@ -116,3 +116,27 @@ export function clarifyingQuestion(text: string, context: { cartEmpty: boolean; 
   }
   return undefined;
 }
+
+const CUISINE_WORDS: Record<string, RegExp> = {
+  "south indian": /south|dosa|idli|vada|upma/i,
+  "north indian": /north|punjabi/i,
+  chinese: /chinese|noodle|manchurian/i,
+  "street food": /street|chaat|snack/i,
+  healthy: /health|salad/i,
+  seafood: /sea ?food|fish|prawn|crab/i,
+  biryani: /biryani/i,
+  desserts: /dessert|sweet|mithai/i,
+};
+const TIME_WORDS = /\b(?:min(?:ute)?s?|hours?|hrs?|quick(?:ly)?|fast|soon|asap|hurry|jaldi)\b|\d\s*(?:min|hr)/i;
+
+/**
+ * The model sometimes narrows a search with a cuisine or a time the user never mentioned, and finds
+ * nothing. Returns the search without such guesses, or undefined when there are none.
+ */
+export function withoutGuesses(args: Record<string, unknown>, userText: string): Record<string, unknown> | undefined {
+  const next = { ...args };
+  const asked = typeof args.cuisine === "string" ? CUISINE_WORDS[args.cuisine.toLowerCase()] : undefined;
+  if (asked && !asked.test(userText)) delete next.cuisine;
+  if (args.max_eta_minutes !== undefined && !TIME_WORDS.test(userText)) delete next.max_eta_minutes;
+  return Object.keys(next).length < Object.keys(args).length ? next : undefined;
+}

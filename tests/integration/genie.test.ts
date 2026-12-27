@@ -213,6 +213,18 @@ describe("when a search finds nothing", () => {
     expect((await viewCart(userId)).items).toEqual([]);
   });
 
+  it("searches again without a cuisine the user never asked for", async () => {
+    const { say, userId } = await conversation({ city: "Mumbai", diet: "jain" });
+    const { text, tools } = await say("get me a light jain lunch", [
+      { call: ["search_restaurants", { cuisine: "Desserts", max_spice: 2, max_eta_minutes: 5 }] }, // none in Mumbai
+      { call: ["add_to_cart", { dish_id: "D0933" }] },
+      { text: "Added." },
+    ]);
+    expect(tools).toEqual(["view_cart", "search_restaurants", "search_restaurants", "add_to_cart", "preview_order"]);
+    expect(text).toContain("Your order from");
+    expect((await viewCart(userId)).items).toHaveLength(1);
+  });
+
   it("never offers a restaurant with a similar name", async () => {
     const { say } = await conversation();
     const { text, tools } = await say("order from Spice House 7", [
