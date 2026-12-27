@@ -1,0 +1,181 @@
+import { readUIMessageStream, simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setTestNow } from "@/lib/commerce/clock";
+import { addToCart, viewCart } from "@/lib/commerce/cart";
+import { requireProfile } from "@/lib/commerce/profile";
+import { closeDb, getDb, schema } from "@/lib/db";
+import { openToolbox } from "@/lib/genie/tools";
+import { NEW_CHAT, runTurn, type ChatState, type GenieMessage } from "@/lib/genie/turn";
+import { handleMcp } from "@/lib/mcp/server";
+import { DAYTIME, newUser } from "../helpers";
+
+beforeEach(() => setTestNow(DAYTIME));
+afterEach(() => setTestNow(undefined));
+afterAll(() => closeDb());
+
+type Step = { text?: string; call?: [string, Record<string, unknown>] };
+
+/** A stand-in model that follows a script, to test Genie's own code without an API key. */
+function scripted(steps: Step[]) {
+  let index = 0;
+  return new MockLanguageModelV4({
+    doStream: async () => {
+      const step = steps[index++] ?? { text: "Done." };
+      const usage = {
+        inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+        outputTokens: { total: 5, text: 5, reasoning: undefined },
+      };
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start" as const, warnings: [] },
+            ...(step.text
+              ? [
+                  { type: "text-start" as const, id: "t" },
+                  { type: "text-delta" as const, id: "t", delta: step.text },
+                  { type: "text-end" as const, id: "t" },
+                ]
+              : []),
+            ...(step.call
+              ? [{ type: "tool-call" as const, toolCallId: `call-${index}`, toolName: step.call[0], input: JSON.stringify(step.call[1]) }]
+              : []),
+            { type: "finish" as const, finishReason: { unified: step.call ? ("tool-calls" as const) : ("stop" as const), raw: undefined }, usage },
+          ],
+        }),
+      };
+    },
+  });
+}
+
+async function conversation(profile: Parameters<typeof newUser>[0] = {}) {
+  const { userId, token } = await newUser(profile);
+  const toolbox = await openToolbox("http://localhost/mcp", token, (input, init) => handleMcp(new Request(input, init)));
+  let history: GenieMessage[] = [];
+  let state: ChatState = NEW_CHAT;
+  const say = async (text: string, steps: Step[] = []) => {
+    let saved = () => {};
+    const done = new Promise<void>((resolve) => (saved = resolve));
+    const stream = runTurn({
+      text, history, state, toolbox,
+      profile: await requireProfile(userId),
+      models: [{ id: "scripted", model: scripted(steps) }],
+      onSave: async (messages, next) => {
+        history = messages;
+        state = next;
+        saved();
+      },
+    });
+    let last: GenieMessage | undefined;
+    for await (const message of readUIMessageStream<GenieMessage>({ stream })) last = message;
+    await done;
+    const tools = last!.parts.flatMap((p) => (p.type === "dynamic-tool" ? [p.toolName] : []));
+    return { text: last!.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n"), tools };
+  };
+  const orders = () => getDb().select().from(schema.orders).where(eq(schema.orders.userId, userId));
+  return { userId, say, orders };
+}
+
+describe("ordering", () => {
+  it("previews, waits for a yes, then places exactly one order", async () => {
+    const { say, orders } = await conversation();
+    const first = await say("a mysore masala dosa from Chaat Hub 1", [
+      { call: ["search_restaurants", { query: "mysore masala dosa" }] },
+      { call: ["add_to_cart", { dish_id: "D0001" }] },
+      { call: ["preview_order", {}] },
+      { text: "never reached" },
+    ]);
+    expect(first.text).toContain("Total ₹343");
+    expect(first.text).not.toContain("never reached");
+    expect(await orders()).toEqual([]);
+
+    expect((await say("ok")).text).toContain("reply **yes**");
+    expect(await orders()).toEqual([]);
+    const placed = await say("yes");
+    expect(placed.tools).toEqual(["place_order"]);
+    expect(await orders()).toHaveLength(1);
+    await say("yes", [{ text: "What next?" }]);
+    expect(await orders()).toHaveLength(1);
+  });
+
+  it("does not order on a yes that also changes the order", async () => {
+    const { say, orders, userId } = await conversation();
+    await say("a dosa", [{ call: ["add_to_cart", { dish_id: "D0001" }] }, { call: ["preview_order", {}] }]);
+    const changed = await say("yes but make it two", [{ call: ["add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" }] }, { text: "Two now." }]);
+    expect(changed.text).toContain("Total ₹686"); // the code added the preview the model forgot
+    expect(await orders()).toEqual([]);
+    expect((await viewCart(userId)).items[0]!.quantity).toBe(2);
+    await say("yes");
+    expect((await orders())[0]!.total).toBe(686);
+  });
+
+  it("needs a second yes above ₹2,000", async () => {
+    const { say, orders } = await conversation({ city: "Hyderabad", budget: 5000 });
+    await say("10 paneer biryanis", [{ call: ["add_to_cart", { dish_id: "D0076", quantity: 10 }] }, { call: ["preview_order", {}] }]);
+    expect((await say("yes")).text).toMatch(/confirm once more.*₹3430/is);
+    expect(await orders()).toEqual([]);
+    await say("yes");
+    expect((await orders())[0]!.total).toBe(3430);
+  });
+
+  it("does not place an old preview after the conversation moves on", async () => {
+    const { say, orders } = await conversation();
+    await say("a dosa", [{ call: ["add_to_cart", { dish_id: "D0001" }] }, { call: ["preview_order", {}] }]);
+    await say("anything cheaper?", [{ text: "Would you like Idli instead?" }]);
+    await say("yes", [{ text: "Let me look." }]);
+    expect(await orders()).toEqual([]);
+  });
+});
+
+describe("a model that misbehaves", () => {
+  it("has no way to place an order", async () => {
+    const { say, orders } = await conversation();
+    const reply = await say("a dosa", [
+      { call: ["add_to_cart", { dish_id: "D0001" }] },
+      { call: ["place_order", { confirmation_id: "cnf_x" }] },
+      { text: "Ordered!" },
+    ]);
+    expect(reply.tools).not.toContain("view_order");
+    expect(await orders()).toEqual([]);
+  });
+
+  it("cannot forget a stated allergy, price limit or vegetarian request", async () => {
+    const { say, userId } = await conversation();
+    await say("a snack without peanuts, I'm vegetarian, under 300", [
+      { call: ["add_to_cart", { dish_id: "D0156" }] }, // Peanut Chikki
+      { call: ["add_to_cart", { dish_id: "D0159" }] }, // Brownie with egg
+      { text: "Those did not work." },
+    ]);
+    expect((await viewCart(userId)).items).toEqual([]);
+    const over = await say("two rasmalai then", [{ call: ["add_to_cart", { dish_id: "D0151", quantity: 4 }] }, { text: "Added." }]);
+    expect(over.text).toContain("above the ₹300 limit");
+  });
+
+  it("cannot cancel an order the user did not ask to cancel", async () => {
+    const { say, orders } = await conversation();
+    await say("a dosa", [{ call: ["add_to_cart", { dish_id: "D0001" }] }, { call: ["preview_order", {}] }]);
+    await say("yes");
+    const [order] = await orders();
+    await say("where is my food?", [{ call: ["cancel_order", { order_id: order!.id }] }, { text: "On its way." }]);
+    expect((await orders())[0]!.status).toBe("PLACED");
+    await say("cancel my order", [{ call: ["cancel_order", { order_id: order!.id }] }, { text: "Cancelled." }]);
+    expect((await orders())[0]!.status).toBe("CANCELLED");
+  });
+});
+
+it("asks one question when there is nothing to act on, without calling the model", async () => {
+  for (const text of ["something nice", "make it two"]) {
+    const { say, userId } = await conversation();
+    const reply = await say(text, [{ call: ["add_to_cart", { dish_id: "D0001" }] }]);
+    expect(reply.text.match(/\?/g)).toHaveLength(1);
+    expect((await viewCart(userId)).items).toEqual([]);
+  }
+});
+
+it("says so when no model is available", async () => {
+  const { userId, say } = await conversation();
+  await addToCart(userId, { dish_id: "D0001" });
+  const failing = await say("a dosa", []);
+  expect(failing.text).toBeTruthy();
+});

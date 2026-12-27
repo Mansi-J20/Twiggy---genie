@@ -6,6 +6,10 @@ import { seedCatalogue } from "../src/lib/db/seed";
 import { loadEnv } from "./env";
 
 loadEnv();
+if (!process.env.DATABASE_URL) {
+  console.error("DATABASE_URL is not set. Add your Postgres connection string to the environment variables.");
+  process.exit(1);
+}
 await migrate(getDb(), { migrationsFolder: path.join(process.cwd(), "drizzle") });
 const counts = await seedCatalogue(getDb());
 console.log(`Database ready: ${counts.restaurants} restaurants, ${counts.dishes} dishes.`);
