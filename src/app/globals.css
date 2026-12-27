@@ -43,14 +43,14 @@ input:not([type=radio], [type=checkbox]), select, textarea {
 .notice { background: var(--amber-tint); padding: 10px 12px; border-radius: var(--radius); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
-.welcome { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 440px); align-items: center; gap: 56px; padding: 48px clamp(20px, 7vw, 112px); background: var(--cloth); color: var(--ink); }
-.welcome-pitch { position: relative; display: grid; gap: 18px; padding: 36px 40px 44px; background: var(--ink); color: #fff; }
-.welcome-pitch .dish { position: absolute; right: -56px; bottom: -84px; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)); }
+.welcome { min-height: 100%; display: grid; grid-template-columns: minmax(0, 720px) 350px; justify-content: center; align-content: center; gap: 36px; padding: 40px 24px; background: var(--cloth); color: var(--ink); }
+.welcome-pitch { position: relative; display: grid; align-content: center; gap: 14px; padding: 32px 350px 32px 36px; background: var(--ink); color: #fff; }
+.scooter { position: absolute; right: 28px; top: 50%; translate: 0 -50%; }
 .welcome .brand { color: #fff; }
-.welcome h1 { font-size: clamp(2.4rem, 5.5vw, 4.4rem); font-weight: 800; letter-spacing: -.02em; }
-.welcome .lead { color: #fff; font-size: 1.15rem; }
-.welcome blockquote { background: var(--mustard); color: var(--ink); padding: 14px 18px; max-width: min(34ch, calc(100% - 180px)); font-weight: 500; }
-.card { display: grid; gap: 16px; padding: 28px 28px 36px; background: var(--paper); color: var(--ink); }
+.welcome h1 { font-size: clamp(2.2rem, 4.4vw, 2.8rem); font-weight: 800; letter-spacing: -.02em; }
+.welcome .lead { color: #fff; }
+.welcome blockquote { background: var(--mustard); color: var(--ink); padding: 14px 18px; max-width: 270px; font-weight: 500; }
+.card { display: grid; gap: 12px; padding: 22px 24px 30px; background: var(--paper); color: var(--ink); }
 .card, .cart { -webkit-mask: var(--torn); mask: var(--torn); }
 .card h2, .cart h2 { padding-bottom: 10px; border-bottom: 2px dashed var(--ink); text-align: center; font-size: 1.5rem; font-weight: 800; }
 
@@ -133,11 +133,14 @@ pre { font: .84rem/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pr
 .cart dl div { display: flex; justify-content: space-between; }
 .cart dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 
+@media (max-width: 1100px) {
+  .welcome { grid-template-columns: minmax(0, 480px); gap: 28px; padding: 24px 20px; align-content: start; }
+  .welcome-pitch { padding: 24px 22px 28px; }
+  .welcome blockquote { max-width: none; }
+  .scooter { position: static; translate: none; justify-self: center; width: min(100%, 260px); height: auto; }
+}
+
 @media (max-width: 860px) {
-  .welcome { grid-template-columns: minmax(0, 1fr); gap: 48px; padding: 24px 20px; align-content: start; }
-  .welcome-pitch { padding: 24px 22px 32px; }
-  .welcome-pitch .dish { width: 130px; height: 130px; right: -8px; bottom: -36px; }
-  .welcome blockquote { max-width: calc(100% - 100px); padding: 12px 14px; }
   .plates .dish { width: 64px; height: 64px; }
   .header { gap: 8px; padding: 8px 12px 20px; flex-wrap: wrap; }
   .header nav { order: 3; width: 100%; overflow-x: auto; }

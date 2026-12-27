@@ -17,14 +17,17 @@ export function Dish({ cuisine, size }: { cuisine: string; size: number }) {
   return <Image className="dish" src={`/food/${DISHES[cuisine] ?? "thali"}.svg`} width={size} height={size} alt="" unoptimized />;
 }
 
-/** The stamp on a restaurant bill. */
+/** A genie lamp with a swirl of steam. */
 export function Logo() {
   return (
     <svg className="logo" viewBox="0 0 64 64" aria-hidden="true">
-      <g transform="rotate(-8 32 32)" stroke="#c8230f" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="4" y="10" width="56" height="44" rx="5" fill="#fff" strokeWidth="4" />
-        <rect x="9.500" y="15.500" width="45" height="33" rx="2" fill="none" strokeWidth="1.500" />
-        <path d="M16 24h13M22.500 24v17M47 27c-7-7-14-1-14 5.500S41 45 47 39v-5h-6" fill="none" strokeWidth="5" />
+      <circle cx="32" cy="32" r="31" fill="#ffcf33" />
+      <g transform="translate(3 7) scale(.9)" fill="#1b1b1b">
+        <path d="M5 27c9 0 13 6 20 6h22c2 0 2 2 1 4-3 7-9 9-15 9h-3c-9 0-13-5-16-11-2-4-5-6-9-8z" />
+        <path d="M47 35c7-8 13 0 7 5-3 2-6 2-9 2" fill="none" stroke="#1b1b1b" strokeWidth="3" />
+        <path d="M28 30c2-5 14-5 16 0z" />
+        <path d="M28 46h9l5 8H23z" />
+        <path d="M8 21c-3-7 5-10 11-7s12 0 10-6-9-4-7 0" fill="none" stroke="#c8230f" strokeWidth="4" strokeLinecap="round" />
       </g>
     </svg>
   );

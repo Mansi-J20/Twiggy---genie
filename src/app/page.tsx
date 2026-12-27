@@ -1,8 +1,9 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
 import { Chat } from "@/components/chat";
 import { Header } from "@/components/header";
-import { Dish, Logo } from "@/components/icons";
+import { Logo } from "@/components/icons";
 import { pageUser } from "@/lib/http/page-user";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function Home() {
         <blockquote>
           “Something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian.”
         </blockquote>
-        <Dish cuisine="Street Food" size={240} />
+        <Image className="scooter" src="/food/scooter.svg" width={300} height={184} alt="" unoptimized />
       </section>
       <AuthForm />
     </main>
