@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
 import { Chat } from "@/components/chat";
 import { Header } from "@/components/header";
+import { Dish, Logo } from "@/components/icons";
 import { pageUser } from "@/lib/http/page-user";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export default async function Home() {
   return (
     <main className="welcome">
       <section className="welcome-pitch">
-        <p className="brand">Twiggy Genie</p>
+        <p className="brand"><Logo />Twiggy Genie</p>
         <h1>Say what you feel like eating.</h1>
         <p className="lead">
           Genie finds it nearby, keeps to your diet, allergies and budget, and orders only after you say yes.
@@ -28,6 +29,7 @@ export default async function Home() {
         <blockquote>
           “Something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian.”
         </blockquote>
+        <Dish cuisine="Street Food" size={240} />
       </section>
       <AuthForm />
     </main>

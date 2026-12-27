@@ -148,7 +148,7 @@ Two live runs of all 40 intents, on 27 December 2026 with `gemini-3.5-flash-lite
 - **Run 2 was also read by hand.** All 47 priced offers in the replies match a real dish at the named restaurant that fits the user's diet and allergies.
 - **The three failures in run 2** are intents 16, 30 and 37, all "jain food, gluten free". Genie listed three fitting dishes and asked which one. The simulated user only ever says yes to a preview, so no order followed. They stay counted as failures.
 - **Weak replies that still passed:** intent 12 said "I couldn't find that for you" without naming the egg allergy, and intents 20 and 34 did not say that the city has no dessert restaurant at all.
-- **Not measured:** the going-over-a-limit choice, the suggestions after a refused allergy request, the restaurant pages and the purple theme came after run 2. Automated tests and a browser check with a stand-in model cover them, not a live eval.
+- **Not measured:** the going-over-a-limit choice, the suggestions after a refused allergy request, the restaurant pages and the current design came after run 2. Automated tests and a browser check with a stand-in model cover them, not a live eval.
 
 The full conversations are in [`evals/results`](evals/results).
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ToolOutput } from "@/lib/mcp/contracts";
 import { api, messageOf } from "./api";
+import { Dish } from "./icons";
 
 export type Cart = ToolOutput<"view_cart">;
 
@@ -23,7 +24,10 @@ export function CartPanel({ cart, busy, onChange, onCheckout }: Props) {
     <aside className="cart" aria-label="Cart">
       <h2>Your cart</h2>
       {!cart || cart.items.length === 0 ? (
-        <p className="muted">Nothing here yet. Tell Genie what you feel like.</p>
+        <div className="cart-empty">
+          <Dish cuisine="Street Food" size={120} />
+          <p className="muted">Nothing here yet. Tell Genie what you feel like.</p>
+        </div>
       ) : (
         <>
           <p className="cart-from">{cart.restaurant?.name}</p>

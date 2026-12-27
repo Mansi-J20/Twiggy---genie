@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Dish } from "./icons";
 
 type Restaurant = { restaurant_id: string; name: string; cuisine: string; rating: number; open_hours: string; open_now: boolean };
 
@@ -25,6 +26,7 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
         {shown.map((r) => (
           <li key={r.restaurant_id}>
             <Link href={`/restaurants/${r.restaurant_id}`} className={r.open_now ? undefined : "shut"}>
+              <Dish cuisine={r.cuisine} size={64} />
               <strong>{r.name}</strong>
               <span>{r.cuisine}, rated {r.rating}</span>
               <small>{r.open_now ? `Open now, ${r.open_hours}` : `Closed now, hours ${r.open_hours}`}</small>

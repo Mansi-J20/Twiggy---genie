@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { api } from "./api";
+import { Logo } from "./icons";
 
 const LINKS = [
   ["/", "Order"],
@@ -19,7 +20,7 @@ export function Header({ name }: { name: string }) {
   };
   return (
     <header className="header">
-      <Link href="/" className="brand">Twiggy Genie</Link>
+      <Link href="/" className="brand"><Logo />Twiggy Genie</Link>
       <nav aria-label="Main">
         {LINKS.map(([href, label]) => (
           <Link key={href} href={href} aria-current={path === href || (href !== "/" && path.startsWith(`${href}/`)) ? "page" : undefined}>{label}</Link>

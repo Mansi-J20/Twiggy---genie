@@ -9,6 +9,7 @@ import type { GenieMessage } from "@/lib/genie/turn";
 import type { ToolOutput } from "@/lib/mcp/contracts";
 import { api } from "./api";
 import { CartPanel, type Cart } from "./cart-panel";
+import { Dish } from "./icons";
 import { OrderStatus } from "./order-status";
 import { RichText } from "./rich-text";
 import { ToolTrace, type TracePart } from "./tool-trace";
@@ -82,6 +83,9 @@ function Conversation({ saved, city, onNew }: { saved: Saved; city: string; onNe
         <div className="messages">
           {messages.length === 0 && (
             <div className="starters">
+              <div className="plates">
+                {["Street Food", "Biryani", "North Indian", "Chinese"].map((cuisine) => <Dish key={cuisine} cuisine={cuisine} size={92} />)}
+              </div>
               <h1>What are you hungry for?</h1>
               <p className="muted">Genie looks at restaurants open now in {city}.</p>
               {STARTERS.map((s) => <button key={s} type="button" onClick={() => send(s)}>{s}</button>)}

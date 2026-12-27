@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Header } from "@/components/header";
+import { Dish } from "@/components/icons";
 import { Menu } from "@/components/menu";
 import { CommerceError } from "@/lib/commerce/errors";
 import { getMenu } from "@/lib/commerce/search";
@@ -28,9 +29,12 @@ export default async function MenuPage({ params }: { params: Promise<{ id: strin
       <Header name={user.name} />
       <main className="page wide">
         <Link href="/restaurants">All restaurants</Link>
-        <div>
-          <h1>{menu.name}</h1>
-          <p className="muted">{menu.cuisine}, rated {menu.rating}, open {menu.open_hours}</p>
+        <div className="place-title">
+          <Dish cuisine={menu.cuisine} size={96} />
+          <div>
+            <h1>{menu.name}</h1>
+            <p className="muted">{menu.cuisine}, rated {menu.rating}, open {menu.open_hours}</p>
+          </div>
         </div>
         {menu.not_orderable_reason && <p className="notice">{CLOSED[menu.not_orderable_reason]}</p>}
         <Menu dishes={menu.dishes} />
