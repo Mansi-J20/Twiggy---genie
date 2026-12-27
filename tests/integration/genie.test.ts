@@ -10,7 +10,7 @@ import { openOptions, optionName } from "@/lib/genie/options";
 import { openToolbox } from "@/lib/genie/tools";
 import { NEW_CHAT, runTurn, type ChatState, type GenieMessage } from "@/lib/genie/turn";
 import { handleMcp } from "@/lib/mcp/server";
-import { DAYTIME, newUser } from "../helpers";
+import { DAYTIME, dataset, newUser } from "../helpers";
 
 beforeEach(() => setTestNow(DAYTIME));
 afterEach(() => setTestNow(undefined));
@@ -177,15 +177,61 @@ it("asks one question when there is nothing to act on, without calling the model
 it("asks which dish when a bare yes follows several options, and keeps the cart as it was", async () => {
   const { say, userId } = await conversation();
   await say("a dosa", [{ call: ["add_to_cart", { dish_id: "D0001" }] }]);
-  await say("any noodles?", [{ text: "I found:\n- Veg Hakka Noodles (Combo): ₹228\n- Veg Hakka Noodles (Regular): ₹286\n\nWould you like one of these?" }]);
+  const [one, two] = dataset.dishes.filter((d) => d.restaurant_id === "R001").map((d) => `- **${d.name}**: ₹${d.price}`);
+  await say("what else do they have?", [
+    { call: ["get_menu", { restaurant_id: "R001" }] },
+    { text: `I found:\n${one}\n${two}\n\nWould you like one of these?` },
+  ]);
   const pick = [{ call: ["add_to_cart", { dish_id: "D0002", replace_cart: true }] as [string, Record<string, unknown>] }];
   for (const yes of ["yes", "ok", "yes"]) {
     const reply = await say(yes, pick);
-    expect(reply.text).toMatch(/Combo.*Regular.*Which one would you like\?$/s);
+    expect(reply.text).toContain(`${one}\n${two}\n\nWhich one would you like?`);
     expect(reply.tools).toEqual([]);
   }
   expect((await viewCart(userId)).items.map((i) => i.dish_id)).toEqual(["D0001"]);
   expect((await say("the first one", pick)).text).toContain("Your order from");
+});
+
+describe("when a search finds nothing", () => {
+  const menuOf = (city: string) => {
+    const local = new Map(dataset.restaurants.filter((r) => r.city === city).map((r) => [r.id, r.name]));
+    return dataset.dishes.filter((d) => local.has(d.restaurant_id)).map((d) => `- **${d.name}** at ${local.get(d.restaurant_id)}: ₹${d.price}`);
+  };
+
+  it("lists real dishes instead of the ones the model invents", async () => {
+    const { say, userId } = await conversation({ city: "Chennai", allergens: ["egg"] });
+    const { text, tools } = await say("egg fried rice please", [
+      { call: ["search_restaurants", { query: "egg fried rice" }] },
+      { text: "Egg fried rice contains egg, which is in your allergy list. Would you like chicken fried rice instead?\n- Chicken Fried Rice at Mainland China (₹380)\n\nInterested?" },
+    ]);
+    expect(text).toContain("which is in your allergy list");
+    expect(text).not.toMatch(/chicken fried rice|mainland/i);
+    const offers = text.split("\n").filter((line) => line.startsWith("- "));
+    expect(offers.length).toBeGreaterThan(1);
+    for (const line of offers) expect(menuOf("Chennai")).toContain(line);
+    expect(tools.filter((t) => t === "search_restaurants").length).toBeGreaterThan(1); // the extra search is visible
+    expect((await viewCart(userId)).items).toEqual([]);
+  });
+
+  it("never offers a restaurant with a similar name", async () => {
+    const { say } = await conversation();
+    const { text, tools } = await say("order from Spice House 7", [
+      { call: ["search_restaurants", { query: "Spice House 7" }] },
+      { text: "I couldn't find Spice House 7." },
+    ]);
+    expect(text.trim()).toBe("I couldn't find Spice House 7.");
+    expect(tools).toEqual(["view_cart", "search_restaurants"]);
+  });
+});
+
+it("drops a made-up price even when the search did find dishes", async () => {
+  const { say } = await conversation();
+  const { text } = await say("a dosa", [
+    { call: ["search_restaurants", { query: "dosa" }] },
+    { text: "Here you go:\n- Masala Dosa at Dosa Palace: ₹7\n\nWould you like it?" },
+  ]);
+  expect(text).not.toContain("₹7\n");
+  expect(text).toMatch(/- \*\*.*Dosa.*₹\d+/);
 });
 
 it("treats a yes to one named dish as clear", () => {

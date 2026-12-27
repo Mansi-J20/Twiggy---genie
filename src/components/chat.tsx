@@ -152,6 +152,7 @@ function Message({ message, active, onReply }: { message: GenieMessage; active: 
       {active && awaitingYes && (
         <div className="row">
           <button type="button" className="primary" onClick={() => onReply("Yes")}>Yes, place it</button>
+          <button type="button" className="secondary" onClick={() => onReply("Show me other options")}>Other options</button>
           <button type="button" className="secondary" onClick={() => onReply("No")}>Not yet</button>
         </div>
       )}

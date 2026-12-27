@@ -4,6 +4,7 @@
  *   npm run eval -- https://your-app.vercel.app          start, or continue an unfinished run
  *   npm run eval -- https://your-app.vercel.app --new    start a new run
  *   npm run eval -- https://your-app.vercel.app --ids 1,5
+ *   npm run eval -- --rescore evals/results/run-1.json   score saved conversations again, without calling the app
  *
  * Every request gets a fresh user. No key is needed here: the app holds it. Results go to evals/results.
  */
@@ -23,7 +24,7 @@ const RESULTS = join("evals", "results");
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
-  options: { new: { type: "boolean" }, ids: { type: "string" } },
+  options: { new: { type: "boolean" }, ids: { type: "string" }, rescore: { type: "string" } },
 });
 const base = (positionals[0] ?? "http://localhost:3000").replace(/\/+$/, "");
 const read = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
@@ -143,9 +144,21 @@ function openRun(): { path: string; run: Run } {
   return { path: pathOf(latest + 1), run: { startedAt: new Date().toISOString(), cases: [] } };
 }
 
-const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(new Date()));
-if (hour < 10 || hour >= 22) {
-  console.error("Most restaurants are closed now, and Twiggy enforces that. Run this between 10:00 and 22:00 India time.");
+if (options.rescore) {
+  const saved = read<Run>(options.rescore);
+  saved.cases = saved.cases.map((c) => ({ ...c, verdict: score(c.intent, c.seen, data) }));
+  writeFileSync(options.rescore.replace(/\.json$/, "-rescored.md"), report(saved, official.length));
+  console.log(report(saved, official.length));
+  process.exit(0);
+}
+
+const [hours, minutes] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })
+  .format(new Date())
+  .split(":")
+  .map(Number);
+const time = hours! * 60 + minutes!;
+if (time < 10 * 60 || time > 22 * 60 + 30) {
+  console.error("Most restaurants are closed now, and Twiggy enforces that. Run this between 10:00 and 22:30 India time.");
   process.exit(1);
 }
 

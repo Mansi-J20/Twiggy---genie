@@ -14,6 +14,7 @@ import {
 } from "ai";
 import type { ToolName, ToolOutput } from "@/lib/mcp/contracts";
 import { buildInstructions, type GenieProfile, type Suggestion } from "./prompt";
+import { explanationOnly, Facts } from "./grounding";
 import { openOptions } from "./options";
 import type { Toolbox, ToolResult } from "./tools";
 import { addRestrictions, clarifyingQuestion, classifyReply, NO_RESTRICTIONS, type Restrictions } from "./understand";
@@ -139,12 +140,12 @@ async function respond(ctx: Context): Promise<void> {
   });
   if (question) return say(question);
 
-  const run: AgentRun = { cartChanged: false };
+  const run: AgentRun = { cartChanged: false, found: false, facts: new Facts() };
   if (CHECKOUT.test(text) && cart.data.items.length > 0) {
     run.cartChanged = true; // no choice to make, so go straight to the preview below
     return finish(ctx, run, callVisibly, say);
   }
-  const answered = await runAgent(ctx, cart.data, run);
+  const answered = await runAgent(ctx, cart.data, run, callVisibly, say);
   if (!answered) {
     return say("I can't reach my language model right now, so I couldn't work on that. Nothing was ordered. Please try again in a minute.");
   }
@@ -221,10 +222,29 @@ async function confirm(
   say(`Nothing was ordered. ${result.error.message}`);
 }
 
-type AgentRun = { cartChanged: boolean; preview?: Preview; previewRefused?: boolean };
+type AgentRun = {
+  cartChanged: boolean;
+  preview?: Preview;
+  previewRefused?: boolean;
+  /** Whether any search or menu showed something the user can order. */
+  found: boolean;
+  /** Real dishes found by code after a search came back empty. */
+  alternatives?: Suggestion[];
+  /** Dishes from the latest successful search. */
+  shown?: Suggestion[];
+  facts: Facts;
+};
 
 /** Lets the model search and edit the cart. Returns false when no model could answer. */
-async function runAgent(ctx: Context, cart: ToolOutput<"view_cart">, run: AgentRun): Promise<boolean> {
+async function runAgent(
+  ctx: Context,
+  cart: ToolOutput<"view_cart">,
+  run: AgentRun,
+  callVisibly: CallVisibly,
+  say: Say,
+): Promise<boolean> {
+  run.facts.learn([cart, ctx.profile, ctx.state.suggestions]);
+  for (const text of [...ctx.history.map(textOf), ctx.text]) run.facts.learnText(text);
   const instructions = buildInstructions({
     profile: ctx.profile,
     cart,
@@ -247,7 +267,7 @@ async function runAgent(ctx: Context, cart: ToolOutput<"view_cart">, run: AgentR
       model,
       instructions,
       messages,
-      tools: agentTools(ctx, run),
+      tools: agentTools(ctx, run, callVisibly),
       stopWhen: [isStepCount(MAX_STEPS), () => run.preview !== undefined],
       temperature: 0.2,
       maxRetries: 1,
@@ -255,14 +275,18 @@ async function runAgent(ctx: Context, cart: ToolOutput<"view_cart">, run: AgentR
       abortSignal: AbortSignal.timeout(90_000),
     });
     const chunks = toUIMessageStream<ToolSet, GenieMessage>({ stream: result.stream, sendStart: false, sendFinish: false, sendReasoning: false });
+    const speech = checkedSpeech(run, say);
     for await (const chunk of chunks) {
       if (chunk.type === "error") {
         failed = true;
         continue;
       }
       if (chunk.type === "text-delta" || chunk.type === "tool-input-available") emitted = true;
-      ctx.writer.write(chunk);
+      if (chunk.type === "text-delta") speech.add(chunk.delta);
+      else if (chunk.type === "text-end") speech.end();
+      else if (chunk.type !== "text-start") ctx.writer.write(chunk);
     }
+    if (emitted) speech.finish();
     if (!failed) {
       const usage = await result.usage;
       ctx.metadata.inputTokens += usage.inputTokens ?? 0;
@@ -275,6 +299,59 @@ async function runAgent(ctx: Context, cart: ToolOutput<"view_cart">, run: AgentR
   return false;
 }
 
+const offer = (dishes: Suggestion[]) =>
+  `${dishes.map((d) => `- **${d.name}** at ${d.restaurant}: ${rupees(d.price)}`).join("\n")}\n\nWould you like one of these?`;
+
+/**
+ * Lets the model's words through line by line, once each line is backed by tool results. When no
+ * search found anything, only its explanation is kept and code lists the real alternatives.
+ */
+function checkedSpeech(run: AgentRun, say: Say) {
+  let buffer = "";
+  let ready: string[] = [];
+  let rejected = false;
+  const waiting = () => run.alternatives !== undefined && !run.found;
+  const flush = () => {
+    const text = ready.join("\n").trim();
+    ready = [];
+    if (text) say(text);
+  };
+  const take = (line: string) => {
+    if (rejected) return;
+    if (run.facts.supports(line)) return void ready.push(line);
+    rejected = true;
+    console.warn("Dropped a line that no tool result supports");
+  };
+  return {
+    add(delta: string) {
+      buffer += delta;
+      if (waiting()) return;
+      const lines = buffer.split("\n");
+      buffer = lines.pop()!;
+      lines.forEach(take);
+      if (lines.some((line) => !line.trim())) flush(); // paragraphs appear as they are finished
+    },
+    end() {
+      if (waiting()) return void (buffer += "\n");
+      buffer.split("\n").forEach(take);
+      buffer = "";
+      flush();
+    },
+    finish() {
+      if (run.cartChanged || run.preview) return flush();
+      if (waiting()) {
+        say(explanationOnly(buffer, run.facts));
+        if (run.alternatives!.length > 0) say(`What you can order instead:\n${offer(run.alternatives!)}`);
+        return;
+      }
+      if (rejected) {
+        const real = (run.alternatives ?? run.shown ?? []).slice(0, 3);
+        say(real.length > 0 ? offer(real) : "Which dish or cuisine should I look for?");
+      }
+    },
+  };
+}
+
 const AGENT_TOOLS: ToolName[] = [
   "search_restaurants",
   "get_menu",
@@ -285,7 +362,7 @@ const AGENT_TOOLS: ToolName[] = [
   "cancel_order",
 ]; // place_order is missing on purpose: only confirm() calls it.
 
-function agentTools(ctx: Context, run: AgentRun): ToolSet {
+function agentTools(ctx: Context, run: AgentRun, callVisibly: CallVisibly): ToolSet {
   const tools: ToolSet = {};
   for (const definition of ctx.toolbox.definitions) {
     if (!AGENT_TOOLS.includes(definition.name)) continue;
@@ -301,12 +378,53 @@ function agentTools(ctx: Context, run: AgentRun): ToolSet {
         }
         const result = await ctx.toolbox.call(name, args);
         remember(name, result, ctx.state, run);
+        if (name === "search_restaurants" && result.ok && !run.found && !run.alternatives) {
+          run.alternatives = await findAlternatives(args, result.data as ToolOutput<"search_restaurants">, callVisibly);
+          run.facts.learn(run.alternatives);
+          if (run.alternatives.length > 0) {
+            ctx.state.suggestions = run.alternatives;
+            return {
+              ...result,
+              note: "Nothing matched. Say in one sentence why, using dishes_matching_text and removed. Do not suggest dishes: the app lists the real alternatives itself.",
+            };
+          }
+        }
         return compact(name, result);
       },
     });
   }
   return tools;
 }
+
+/** Searches again with fewer conditions, keeping every limit the user stated. Nothing is added to the cart. */
+async function findAlternatives(
+  args: Record<string, unknown>,
+  empty: ToolOutput<"search_restaurants">,
+  callVisibly: CallVisibly,
+): Promise<Suggestion[]> {
+  const query = String(args.query ?? "").toLowerCase();
+  // An unknown restaurant such as "Spice House 7" must not lead to one with a similar name.
+  if (empty.dishes_matching_text === 0 && /\d/.test(query)) return [];
+  const { max_price, max_eta_minutes, avoid_allergens, veg_only } = args;
+  const kept = Object.fromEntries(
+    Object.entries({ max_price, max_eta_minutes, avoid_allergens, veg_only }).filter(([, value]) => value !== undefined),
+  );
+  const words = query.split(/\s+/).filter((word) => /^[a-z]{4,}$/.test(word)).reverse().slice(0, 2);
+  // "Egg fried rice" is tried as "rice" first, then anything the user can order.
+  for (const word of [...words, undefined]) {
+    const result = await callVisibly("search_restaurants", { ...kept, ...(word ? { query: word } : {}), limit: 3 });
+    if (!result.ok) return [];
+    const dishes = suggestionsFrom(result.data);
+    const onePerRestaurant = dishes.filter((d, i) => dishes.findIndex((o) => o.restaurant_id === d.restaurant_id) === i);
+    if (onePerRestaurant.length > 0) return onePerRestaurant.slice(0, 3);
+  }
+  return [];
+}
+
+const suggestionsFrom = (found: ToolOutput<"search_restaurants">): Suggestion[] =>
+  found.restaurants.flatMap((r) =>
+    r.dishes.map((d) => ({ dish_id: d.dish_id, name: d.name, price: d.price, spice: d.spice_level, restaurant_id: r.restaurant_id, restaurant: r.name })),
+  );
 
 /** Adds the limits the user stated to the model's arguments, so forgetting them has no effect. */
 export function enforce(name: ToolName, args: Record<string, unknown>, limits: Restrictions): Record<string, unknown> {
@@ -343,15 +461,14 @@ function remember(name: ToolName, result: ToolResult, state: ChatState, run: Age
     delete run.preview;
     run.previewRefused = false;
   }
-  const shown: Suggestion[] = [];
-  if (name === "search_restaurants") {
-    for (const r of (result.data as ToolOutput<"search_restaurants">).restaurants) {
-      for (const d of r.dishes) {
-        shown.push({ dish_id: d.dish_id, name: d.name, price: d.price, spice: d.spice_level, restaurant_id: r.restaurant_id, restaurant: r.name });
-      }
-    }
-  }
-  if (shown.length > 0) state.suggestions = shown.slice(0, 20);
+  run.facts.learn(result.data);
+  if (name === "get_menu") run.found ||= (result.data as ToolOutput<"get_menu">).dishes.some((d) => d.orderable);
+  if (name !== "search_restaurants") return;
+  const shown = suggestionsFrom(result.data as ToolOutput<"search_restaurants">);
+  if (shown.length === 0) return;
+  run.found = true;
+  run.shown = shown;
+  state.suggestions = shown.slice(0, 20);
 }
 
 /** Leaves out menu entries this user cannot order, which saves tokens and temptation. */

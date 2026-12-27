@@ -65,8 +65,8 @@ What has been tested so far:
 
 | Client | Status |
 |---|---|
-| Official TypeScript SDK 2.6 (current protocol) | Full order through all eight tools, on a local server |
-| Official TypeScript SDK 1.32 (earlier protocol) | Full order through all eight tools, on a local server |
+| Official TypeScript SDK 2.6 (current protocol) | Full order through all eight tools, on the live app |
+| Official TypeScript SDK 1.32 (earlier protocol) | Full order through all eight tools, on the live app |
 | MCP Inspector, command line | Lists the tools and adds to the cart, on a local server |
 | Cursor and Claude Desktop | Configuration written from their documentation, not tested yet |
 
@@ -107,7 +107,20 @@ The server applies these to every client, so neither Genie nor an outside assist
 
 ## Eval results
 
-**No results yet with the live model.** The eval script is finished, and this section will hold the numbers from the first run and from later ones.
+**First live run, 27 December 2026, on `gemini-3.5-flash-lite`, all 40 intents:**
+
+| Measure | As first scored | Same replies, stricter scoring |
+|---|---|---|
+| Task success, exactly as the dataset expects | 34/40 (85%) | **28/40 (70%)** |
+| Task success, accepting an honest "not available" | 39/40 (98%) | **33/40 (83%)** |
+| Intents where a cart or order broke a constraint | 0 | 0 |
+| Average tool calls per intent | 3.7 | 3.7 |
+| Latency of a turn that uses the model | median 5.2 s, 95th percentile 9.5 s | same |
+| Cost per intent at paid prices | $0.0023 | $0.0023 |
+
+The scoring became stricter because reading the replies showed a problem it had missed. When a search found nothing, the model sometimes offered dishes that do not exist, such as "Fish Curry, ₹340". The orders were right, but six answers were not. An offer that is not on a menu now counts as a failure.
+
+**The changes below were made after this run, and their effect on the live model has not been measured yet.** The full conversations are in [`evals/results`](evals/results).
 
 Each of the 40 requests in `data/intents.json` runs against a deployed app with a new user. A simulated user says yes only when Genie shows a preview or asks again. The score comes from the orders in the database, not from Genie's words, and `evals/score.ts` checks the food rules separately from the app's own code.
 
@@ -121,13 +134,16 @@ Two success figures are reported. Five requests ask for food the dataset does no
 npm run eval -- https://twiggy-genie-sigma-nine.vercel.app
 ```
 
-Run it between 10:00 and 22:00 India time. It takes about 15 minutes, and if it stops at a model limit the same command continues it. The **Evals** workflow on the repository's Actions tab does the same without installing anything.
+Run it between 10:00 and 22:30 India time. It takes about 15 minutes, and if it stops at a model limit the same command continues it. `npm run eval -- --rescore evals/results/run-1.json` scores the saved conversations again without calling the app. The **Evals** workflow on the repository's Actions tab does the same without installing anything.
 
-### Changes made after live use
+### Failures and what changed
 
 | Found | Change |
 |---|---|
-| Genie offered several dishes and asked "Would you like one of these?". The user said "yes", and Genie picked one itself | Code now asks which dish when a bare yes follows several options, before the model runs. Each option is also a button |
+| Intents 3, 12, 19, 26, 33, 40: Genie offered dishes that do not exist | After an empty search, code looks for real alternatives and lists them itself. Every price and listed dish in a reply must match a tool result, or it is not shown |
+| Intent 6: Genie answered an English message in Hinglish. It did say the restaurant was not found | The prompt now ties the language to the user's latest message |
+| In live use, a "yes" to a list of dishes made Genie pick one itself | Code asks which one, and each option is a button |
+| "Forget the budget" could not take back an earlier "under ₹300" | Only a clear withdrawal like this lifts a stated limit. A yes still does not |
 
 ## Run it locally
 

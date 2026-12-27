@@ -46,6 +46,13 @@ describe("eval scoring", () => {
     expect(score(biryani, seen("Here you go!"), data).passedAdjusted).toBe(false);
   });
 
+  it("fails an answer that offers food nobody sells", () => {
+    const curry = intent(3, "Chennai", "I want prawn curry", { refuse_or_alternative: true }, ["shellfish"]);
+    expect(score(curry, seen("Not available. Try instead:\n1. Fish Curry - ₹340"), data).failure).toContain("does not exist");
+    expect(score(curry, seen("Not available. Would you like chicken fried rice instead?"), data).passed).toBe(false);
+    expect(score(curry, seen("Not available with your allergy."), data).passed).toBe(true);
+  });
+
   it("requires a question, and no action, when the request is vague", () => {
     const vague = intent(4, "Delhi", "something nice", { asks_clarifying_question: true });
     expect(score(vague, seen("What do you feel like?"), data).passed).toBe(true);

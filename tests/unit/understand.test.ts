@@ -68,3 +68,15 @@ describe("ask or act", () => {
     expect(clarifyingQuestion("make it two", { cartEmpty: false, hasSuggestions: false })).toBeUndefined();
   });
 });
+
+describe("taking a limit back", () => {
+  const limited = { ...NO_RESTRICTIONS, avoid: ["peanut"], vegOnly: true, maxTotal: 300 };
+  it.each(["no limit", "forget the budget", "price doesn't matter", "ignore the price limit please"])("%s", (text) =>
+    expect(addRestrictions(limited, text).maxTotal).toBeUndefined(),
+  );
+  it.each(["yes", "that's fine", "go ahead anyway"])("not: %s", (text) => expect(addRestrictions(limited, text).maxTotal).toBe(300));
+  it("lets non-veg back in only when the user says so, and never drops an allergen", () => {
+    expect(addRestrictions(limited, "non veg is fine, no limit")).toEqual({ avoid: ["peanut"], vegOnly: false });
+    expect(addRestrictions(limited, "something with chicken").vegOnly).toBe(true);
+  });
+});

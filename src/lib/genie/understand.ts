@@ -48,6 +48,9 @@ const NOT_VEG_ONLY = /\b(?:non[- ]?veg(?:etarian)?|not (?:a )?veg(?:etarian)?)\b
 const LIMIT =
   /\b(?:under|below|within|less than|at most|not more than|max(?:imum)?(?: of)?|up ?to|budget(?: is| of)?)\s*(?:₹|rs\.?|inr|rupees)?\s*(\d[\d,]*)(k)?\b(?!\s*(?:-|to)?\s*(?:min|hour|hr|km|star|cal|\d))/i;
 const LIMIT_AFTER = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(k)?\s*(?:max|or less|limit|tops)\b/i;
+/** "Forget the limit" takes back a limit in so many words. A yes never does. */
+const NO_LIMIT =
+  /\b(?:no (?:price |budget )?limit|(?:any|whatever) price|price (?:does ?n[o'’]?t|is ?n[o'’]?t|no) (?:matter|issue|bar)|(?:forget|ignore|remove|drop) (?:the |my )?(?:price |budget )?(?:limit|budget))\b/i;
 const PER_ITEM = /^\s*(?:rupees|rs\.?)?\s*(?:each|per|a piece|apiece)\b/i;
 
 export type Restrictions = {
@@ -61,7 +64,7 @@ export type Restrictions = {
 
 export const NO_RESTRICTIONS: Restrictions = { avoid: [], vegOnly: false };
 
-/** Adds what this message states. Allergens and vegetarian-only accumulate. A new price limit replaces the old one. */
+/** Adds what this message states. Allergens only ever accumulate. A new price limit replaces the old one. */
 export function addRestrictions(previous: Restrictions, text: string): Restrictions {
   const avoid = new Set(previous.avoid);
   for (const match of text.matchAll(AVOID)) {
@@ -72,8 +75,12 @@ export function addRestrictions(previous: Restrictions, text: string): Restricti
   const next: Restrictions = {
     ...previous,
     avoid: [...avoid],
-    vegOnly: previous.vegOnly || (VEG_ONLY.test(text) && !NOT_VEG_ONLY.test(text)),
+    vegOnly: !NOT_VEG_ONLY.test(text) && (previous.vegOnly || VEG_ONLY.test(text)),
   };
+  if (NO_LIMIT.test(text)) {
+    delete next.maxTotal;
+    delete next.maxPrice;
+  }
   const limit = LIMIT.exec(text) ?? LIMIT_AFTER.exec(text);
   if (limit) {
     const amount = Number(limit[1]!.replaceAll(",", "")) * (limit[2] ? 1000 : 1);

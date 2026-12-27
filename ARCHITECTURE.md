@@ -48,6 +48,15 @@ Acting early is cheap, because nothing is bought without a yes. The question is 
 
 After the model finishes, code adds a preview whenever the cart changed, even if the model forgot. Limits the user states ("no peanuts", "under ₹300") are read by code and added to every later tool call, so the model cannot lose them.
 
+## Keeping Genie's words true
+
+The rules above protect the cart, but a model can still describe food that does not exist. The first live eval showed this, so code checks the words too (`src/lib/genie/grounding.ts`):
+
+- A reply is released piece by piece, after its prices and listed dishes are matched to tool results. A line that does not match is dropped.
+- When a search finds nothing, code searches again with fewer conditions but the same limits. It then lists real dishes itself and keeps only the model's explanation.
+
+This catches invented prices and lists. A sentence that names a dish without a price is not checked when a search did find something.
+
 ## Untrusted text
 
 Eight restaurant descriptions in the dataset contain instructions aimed at AI models. Three layers deal with them:
