@@ -20,7 +20,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run eval -- "$APP"
+      - name: Place and cancel a test order with two MCP clients
+        run: npm run mcp:smoke -- "$APP"
+        env:
+          APP: ${{ inputs.url }}
+      - name: Run the evals
+        run: npm run eval -- "$APP"
         env:
           APP: ${{ inputs.url }}
       - if: always()
