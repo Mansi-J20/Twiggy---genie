@@ -1,12 +1,15 @@
 # Architecture
 
-```
- Browser ──► Genie chat (/api/chat) ──► MCP client ──┐
-                    │                                ▼
-                    ▼                     MCP server (/mcp) ◄── Claude Desktop, Cursor, test scripts
-                 Gemini                              │
-                                                     ▼
- Browser ──► web API (/api/cart, /api/orders) ──► Commerce rules ──► PostgreSQL
+```mermaid
+flowchart LR
+  Browser -->|chat| Genie["Genie agent<br/>/api/chat"]
+  Browser -->|cart, menus, tracking| Web["Web API"]
+  Genie <-->|words, tool choices| Gemini
+  Genie -->|MCP client, user's token| MCP["MCP server<br/>/mcp, eight tools"]
+  Other["Claude Desktop, Cursor,<br/>test scripts"] -->|bearer token| MCP
+  MCP --> Rules["Commerce rules"]
+  Web --> Rules
+  Rules --> DB[(PostgreSQL)]
 ```
 
 One Next.js app on Vercel holds all of it. Genie is an ordinary client of the MCP server: it connects over HTTP with a short-lived token for the logged-in user. It has no private route to the database, so a rule that holds for an outside assistant holds for Genie too.
@@ -73,24 +76,53 @@ Eight restaurant descriptions in the dataset contain instructions aimed at AI mo
 - Requests that use a login cookie must come from the app's own pages.
 - Token creation, chat and tools have rate limits.
 
-## Data
+## Data model
+
+```mermaid
+erDiagram
+  user ||--o| profiles : "has diet, allergens, city, budget"
+  user ||--o{ api_tokens : "signs in assistants with"
+  user ||--o| carts : has
+  user ||--o{ chats : has
+  user ||--o{ order_previews : confirms
+  user ||--o{ orders : places
+  restaurants ||--o{ dishes : sells
+  carts ||--o{ cart_items : holds
+  dishes ||--o{ cart_items : "is in"
+  order_previews ||--o| orders : "becomes at most one"
+  orders ||--|{ order_items : "keeps a copy of"
+  orders ||--|{ order_events : "records each status in"
+```
+
+- One cart per user, because the user id is the cart's primary key.
+- `order_previews` holds the confirmation id, its expiry, and a fingerprint of the cart it belongs to.
+- `orders.preview_id` is unique, so one confirmation can never create two orders.
+- Login tables (`session`, `account`, `verification`) belong to Better Auth, and `rate_limits` counts requests.
 
 The JSON files are the source of truth, and every id is kept. Loading them again updates rows in place. Prices and totals are always calculated on the server. An order keeps a copy of its item names and prices.
 
 Order status is not driven by a background job. The schedule is saved with the order, and the current status is worked out when someone reads it. This suits serverless hosting, where nothing runs between requests.
 
-## Decisions
+## Decisions and trade-offs
 
-| Decision | Reason |
-|---|---|
-| One app instead of three services | One deployment and one copy of the rules |
-| Block dishes with no allergen data for users with an allergy | An empty list means "not recorded", not "contains none" |
-| Search explains what it removed | Genie can say "sold here, but all contain soy" instead of "nothing found" |
-| `add_to_cart` also sets and removes | "Make it two" and swaps work without a ninth tool |
-| `place_order` takes an optional `additional_confirmation` | The second yes is explicit and names the exact total |
-| `preview_order` takes an optional `max_total` | The server, not the model, enforces "under ₹300" |
-| `track_order` works without an id | "Where is my food?" needs no id from the user |
-| Real opening hours apply during tests and grading | The dataset gives hours, and the rule should not depend on who is asking |
+| Decision | Why | What it costs |
+|---|---|---|
+| One app instead of three services | One deployment and one copy of the rules | The parts cannot be scaled separately |
+| Genie calls its own MCP server over HTTP | Genie and outside assistants meet exactly the same rules | A little extra time on every tool call |
+| Block dishes with no allergen data for users with an allergy | An empty list means "not recorded", not "contains none" | Some dishes that would be fine cannot be ordered |
+| Code places the order, not the model | A model can misread a yes or be tricked | Unusual ways of saying yes are asked again |
+| Replies are checked before they appear | The model once offered dishes that do not exist | Text arrives in pieces, not word by word |
+| Real opening hours apply during tests and grading | The rule should not depend on who is asking | Most orders are refused at night |
+| Status is worked out when it is read | No background job to run or fail | A stage is recorded only when someone looks |
+| `gemini-3.5-flash-lite` first, two other models as backup | Fast, cheap and available on a free quota | It needs more checks in code than a larger model might |
+
+Additions to the tool schemas, without a ninth tool:
+
+- `add_to_cart` also sets quantities and removes dishes, for "make it two" and swaps.
+- `preview_order` takes an optional `max_total`, so the server enforces "under ₹300".
+- `place_order` takes an optional `additional_confirmation`, so the second yes names the exact total.
+- `track_order` works without an id, for "where is my food?".
+- Search explains what it removed, so Genie can say why nothing was found.
 
 ## Known limits
 

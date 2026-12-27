@@ -12,6 +12,30 @@ The same eight tools are open to any AI assistant through MCP (Model Context Pro
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the design and the decisions behind it.
 
+## Test logins
+
+**Website:** open the live app and choose **Create your account**. Any made-up email works, because no message is sent to it. Then set a diet, allergies, city, address and budget, and start ordering. There is no shared login, so testers never see each other's carts.
+
+**API and MCP:** request a token as shown below. Order between 10:00 and 23:00 India time, because most restaurants are closed outside those hours.
+
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Login, profile, carts and orders per user | Done |
+| M2 Search filters, menus, carts, order lifecycle, closed restaurants | Done |
+| M3 MCP server with eight tools, per-user tokens and confirmation ids | Done. See [what was tested](#connect-an-assistant) |
+| M4 Genie: several turns, one clarifying question, preview before ordering | Done |
+| M5 Guardrails in code | Done |
+| M6 Evals over all 40 intents | Done. See [results](#eval-results) |
+| G1 Streaming replies and a readable tool trace | Done. Text appears in checked pieces, not word by word |
+| G2 Preference memory from past orders | Not built |
+| G3 Live order tracking in the chat | Done, with server-sent events |
+| Bonus: Hinglish | Partly. Genie is told to answer Hinglish in Hinglish, and understands "haan" as yes. Not evaluated |
+| Bonus: voice, group orders, time or weather suggestions | Not built |
+| Extra: restaurant and menu pages | Done |
+| Password reset | Not built, because it needs an email service |
+
 ## Get a test token
 
 No account is needed.
@@ -22,7 +46,7 @@ curl -X POST https://twiggy-genie-sigma-nine.vercel.app/api/eval/token \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-The answer is `{"token":"twg_..."}`. Each call creates a new user with that profile. The token works for 7 days, on `/mcp` and on the web API.
+The answer is `{"token":"twg_..."}`. Each call creates a new user with that profile. The token works for 7 days, on `/mcp` and on the web API. Request a new one at any time.
 
 | Field | Values |
 |---|---|
@@ -150,7 +174,7 @@ Run it between 10:00 and 22:30 India time. It takes about 15 minutes, and if it 
 
 ## Run it locally
 
-You need Node.js 22 or later and PostgreSQL.
+[`.env.example`](.env.example) lists every setting. You need Node.js 22 or later and PostgreSQL.
 
 ```bash
 npm install
@@ -180,3 +204,15 @@ npm run typecheck && npm run lint && npm test
 3. Deploy. The build creates the tables and loads the dataset.
 
 Use the production address. Logging in on a deployment's own preview address is refused by design.
+
+## AI usage log
+
+This project was built with heavy use of AI.
+
+| Who | Did what |
+|---|---|
+| Project owner | Supplied the brief. Reviewed the plan twice, and made the rulings on budgets, opening hours, cities, unverified allergens and untrusted text. Set up GitHub, Neon and Vercel, and ran the live evals. Tested the live chat, found problems and decided the changes |
+| Claude (Anthropic), through Claude Code | Analysed the dataset. Wrote the plan, the code, the tests, the eval scripts and these documents. The commits name Claude as author |
+| Gemini (Google) | Runs inside the product as Genie's language model. It wrote no code |
+
+Problems found by the owner in live use, and what changed because of them, are in [Failures and what changed](#failures-and-what-changed).
